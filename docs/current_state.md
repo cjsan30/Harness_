@@ -3,7 +3,7 @@
 이 문서는 **유일한 인계 문서**입니다. 세션을 시작할 때 이 문서만 먼저 읽고, 세션을 마칠 때 이 문서의 "최근 변경"과 "다음 작업"을 갱신하세요.
 새 인계 문서(SESSION_HANDOFF, next_session_prompt, conversation_history 등)를 만들지 않습니다. 과거 기록은 [archive/](archive/)에 있습니다.
 
-- 최종 갱신: 2026-10-21 (Claude Code P0 정리 세션)
+- 최종 갱신: 2026-12-03 (핵심 설계서 초안 세션)
 - 작업 루트: `C:\Users\lAte\develop\Harness_`
 - 원격: `https://github.com/cjsan30/Harness_.git` (기본 `main`, 작업 브랜치 `dev`)
 
@@ -64,6 +64,7 @@
 
 ## 5. 최근 변경
 
+- 2026-12-03: [core_design.md](core_design.md) 초안 추가. 핵심 흐름(배정→실행→검증→재시도→승격), 데이터 모델, 불변 규칙 I1~I10, 목표 모듈 경계, 주변 기능 분류, 리팩터링 순서 R0~R6, 부록 A 최소 버전(MVP) 설계. 코드 변경 없음, 테스트 미실행
 - 2026-10-21: 실제 유료 실행 전 안전장치. (1) `execution_policy.max_invocation_seconds`: 실행 1회 시간 상한, worker host가 띄운 `worker_timeout_watchdog.ps1`이 초과 시 provider 프로세스 트리만 종료하고 host는 `timed_out`·exit 124·사용량 unknown으로 종료 확정. (2) `secret_redaction.ps1`: worker·gate·cycle·검증 증거 로그를 쓰기 전 비밀값 마스킹(사용량 수치 유지). 회귀: provider suite +2(실제 host로 60초 hang child를 3초에 종료, 정책 값 검증), safety suite +2(마스킹 패턴·환경 변수 값, gate 로그)
 - 2026-10-21: `install_github_ruleset.ps1`·`audit_github_policy.ps1`에 `-Branch`·`-ProtectionOnly` 추가(삭제·강제 push 금지만; main에는 거부; 같은 이름의 다른 브랜치 ruleset 덮어쓰기 거부). fake gh 회귀 4건 추가(정책 suite 15건). 실제 저장소에 dev ruleset 적용
 - 2026-10-21: 위 변경을 `manager-harness/p0-cleanup-git-policy`에서 커밋(`2e5be71`) → feature gate → integration gate(두 런타임 290/290) → 승격(`promotion_20261021_170902_738_ac3ce25c`) → 승인된 merge로 로컬 `dev` 반영(`60df7c5`). 미병합 원격 브랜치 삭제용 `approve_branch_deletion.ps1` 추가. push 안 함
@@ -72,6 +73,10 @@
 - 2026-10-20: 인계 문서를 이 파일로 통합. `SESSION_HANDOFF.md`, 이전 `current_state.md`, `next_session_prompt.md`를 `archive/`에 보관본으로 복사. archive 이동 후 깨진 문서 링크 약 50개 수정. `CLAUDE.md` 추가. `.gitattributes`에 `.githooks/*` LF 규칙 추가. (코드 변경 없음, 테스트 미실행)
 
 ## 6. 다음 작업 (우선순위 순)
+
+### P0' — 핵심 설계서 검토 (2026-12-03 추가)
+
+- 사용자가 [core_design.md](core_design.md) 9절 결정 사항(주변 기능 처분, 유료 사이클 시점, MVP 언어·위치, 보류 과제 범위)을 정한 뒤 R0(불변 규칙↔테스트 대응표)부터 진행
 
 ### P0 — 정리 잔여
 
@@ -101,6 +106,7 @@
 
 | 필요할 때 | 문서 |
 | --- | --- |
+| 핵심 설계·모듈 경계·MVP | [core_design.md](core_design.md) |
 | 남은 과제·완료 기준 | [improvement_backlog.md](improvement_backlog.md) |
 | 기능과 구현 파일 | [feature_inventory.md](feature_inventory.md) |
 | 사용자 동작·명령 | [user_actions_and_commands.md](user_actions_and_commands.md), [../configs/commands.md](../configs/commands.md) |
