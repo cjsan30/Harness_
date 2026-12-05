@@ -152,6 +152,26 @@ $global:LASTEXITCODE=0
         $blocked=$false; try { Resolve-HarnessEnginePath $engineSource 'harness/../../escape' | Out-Null } catch { $blocked=$true }
         Assert-True $blocked 'path escaped root'
     }
+    Test-Case 'invariant table names existing regression cases' {
+        # docs/invariant_tests.md is the refactoring answer key: every listed case must exist
+        # in its test file, and every invariant I1..I10 must list at least one case.
+        $table=Join-Path $engineSource 'docs/invariant_tests.md'
+        Assert-True (Test-Path -LiteralPath $table) 'invariant table missing'
+        $section=$null;$counts=@{};$missing=New-Object 'System.Collections.Generic.List[string]'
+        foreach($line in [IO.File]::ReadAllLines($table)){
+            $heading=[regex]::Match($line,'^## (I(?:[1-9]|10))\.')
+            if($heading.Success){$section=$heading.Groups[1].Value;$counts[$section]=0;continue}
+            if($line -match '^## '){$section=$null;continue}
+            $row=[regex]::Match($line,'^- `(test_[a-z_]+\.ps1)` :: `([^`]+)`$')
+            if(-not $row.Success){continue}
+            Assert-True ($null -ne $section) "test row outside an invariant section: $line"
+            $testFile=Join-Path $PSScriptRoot $row.Groups[1].Value
+            if(-not (Test-Path -LiteralPath $testFile) -or -not [IO.File]::ReadAllText($testFile).Contains($row.Groups[2].Value)){$missing.Add($line)}
+            $counts[$section]++
+        }
+        Assert-True ($missing.Count -eq 0) ("invariant table names missing cases: "+($missing -join '; '))
+        foreach($number in 1..10){Assert-True ($counts.ContainsKey("I$number") -and $counts["I$number"] -gt 0) "invariant I$number lists no regression case"}
+    }
 } finally {
     $env:CODEX_HARNESS_ROOT=$oldRoot; $env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace; $env:HARNESS_NOTIFY_DISABLED=$oldNotify; $env:HARNESS_CI_MODE=$oldCi; $env:CODEX_HARNESS_PWSH=$oldPs
     Write-Utf8File (Join-Path $testRoot 'results.json') ($results.ToArray()|ConvertTo-Json -Depth 5)

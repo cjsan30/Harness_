@@ -156,6 +156,12 @@ $child.WaitForExit()
 $global:LASTEXITCODE=0
 '@).Replace('__CHILD_PID__',$childPidFile)
     $oldRoot=$env:CODEX_HARNESS_ROOT;$oldPath=$env:HARNESS_CODEX_PATH;$oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT
+    # I10: the watchdog stops only the provider tree. A process outside that tree,
+    # started by the caller, must survive the timeout.
+    $bystanderInfo=New-Object Diagnostics.ProcessStartInfo
+    $bystanderInfo.FileName=Get-HarnessPowerShellExecutable;$bystanderInfo.Arguments='-NoProfile -Command "Start-Sleep -Seconds 120"'
+    $bystanderInfo.UseShellExecute=$false;$bystanderInfo.CreateNoWindow=$true
+    $bystander=[Diagnostics.Process]::Start($bystanderInfo)
     try{
         $env:CODEX_HARNESS_ROOT=$root;$env:HARNESS_CODEX_PATH=$fake;$env:CODEX_GIT_WORKSPACE_ROOT=$null
         $timer=[Diagnostics.Stopwatch]::StartNew()
@@ -171,7 +177,13 @@ $global:LASTEXITCODE=0
         $childPid=[int][IO.File]::ReadAllText($childPidFile)
         Assert-True ($null -eq (Get-Process -Id $childPid -ErrorAction SilentlyContinue)) 'hung provider child process survived'
         Assert-True (-not $r.Success) 'timed out assignment reported success'
-    }finally{$env:CODEX_HARNESS_ROOT=$oldRoot;$env:HARNESS_CODEX_PATH=$oldPath;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace}
+        $bystander.Refresh()
+        Assert-True (-not $bystander.HasExited) 'timeout stopped a process outside the provider tree'
+    }finally{
+        $env:CODEX_HARNESS_ROOT=$oldRoot;$env:HARNESS_CODEX_PATH=$oldPath;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace
+        if(-not $bystander.HasExited){$bystander.Kill();$bystander.WaitForExit()}
+        $bystander.Dispose()
+    }
 }
 Case unit 'max_invocation_seconds accepts null or a positive integer only' {
     foreach($bad in @(0,-1,'30',1.5)){

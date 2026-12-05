@@ -166,6 +166,41 @@ try {
         $r = Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'run_assignment_worker.ps1') @('-RootDir', $fixture, '-AssignmentId', 'task', '-InvocationId', 'wrong') -AllowFailure
         Assert-True (-not $r.Success) 'wrong invocation launched'
     }
+    Test-Case 'running worker with a vanished process is neither requeued, relaunched nor refunded' {
+        # I4: a worker recorded as running whose process is gone has an unconfirmed exit.
+        # I3: its usage reservation stays charged and unknown; nothing refunds it.
+        $fixture = New-Fixture
+        Set-Progress $fixture
+        $lease = Acquire-HarnessLock (Get-HarnessLockRoot $fixture) 'invoke_task'
+        try {
+            $intent = New-AssignmentWorkerIntent $fixture 'tester' 'task' $lease 'unused' @() (Join-Path $fixture 'prompt') (Join-Path $fixture 'log') $fixture
+        } finally { Release-HarnessLock $lease }
+        $paths = Get-AssignmentWorkerPaths $fixture 'task'
+        $record = [IO.File]::ReadAllText($paths.Record) | ConvertFrom-Json
+        $exitInfo = New-Object Diagnostics.ProcessStartInfo
+        $exitInfo.FileName = Get-HarnessPowerShellExecutable
+        $exitInfo.Arguments = '-NoProfile -Command exit'
+        $exitInfo.UseShellExecute = $false
+        $exitInfo.CreateNoWindow = $true
+        $vanished = [Diagnostics.Process]::Start($exitInfo)
+        $vanished.WaitForExit()
+        $record.status = 'running'; $record.worker_pid = $vanished.Id
+        $record.worker_started_at = [DateTime]::UtcNow.ToString('o')
+        $vanished.Dispose()
+        Write-Utf8File $paths.Record ($record | ConvertTo-Json -Depth 8)
+        $recovered = @(Restore-StaleInProgressAssignments $fixture 'tester' 0)
+        $dirs = Get-AssignmentDirectories $fixture 'tester'
+        Assert-True ($recovered.Count -eq 0 -and (Test-Path -LiteralPath (Join-Path $dirs.InProgress 'task.md'))) 'running worker requeued'
+        Assert-Rejected { Repair-AssignmentWorkerExit $fixture 'tester' 'task' } 'unconfirmed running exit reconciled'
+        $lease = Acquire-HarnessLock (Get-HarnessLockRoot $fixture) 'invoke_task'
+        try { Assert-Rejected { New-AssignmentWorkerIntent $fixture 'tester' 'task' $lease 'unused' @() '' '' $fixture } 'running worker relaunched' }
+        finally { Release-HarnessLock $lease }
+        Assert-True ((Get-AssignmentWorkerRecord $fixture 'task').status -ceq 'running') 'worker record was rewritten'
+        $usage = @(Read-HarnessUsageRecords $fixture)
+        Assert-True ($usage.Count -eq 1 -and $usage[0].status -ceq 'reserved' -and $usage[0].invocation_id -ceq $intent.invocation_id) 'reservation was removed or refunded'
+        $totals = Get-HarnessUsageTotals $usage
+        Assert-True ($totals.reserved_count -eq 1 -and $totals.unknown_usage_count -eq 1 -and $totals.known_total_tokens -eq 0) 'reserved usage was not counted as unknown'
+    }
     foreach ($unresolvedKind in @('queue', 'worker')) {
         Test-Case "seed resume never reports pass with unresolved $unresolvedKind state" {
             $fixture = New-Fixture
