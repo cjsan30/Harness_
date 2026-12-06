@@ -328,7 +328,7 @@ From the Harness development root, run `pwsh -NoProfile -File scripts/test_harne
 These commands need Git and PowerShell, but no project profile, AI provider or external API.
 Artifacts are kept under `.test-output/`. See `../docs/improvement_backlog.md` for migration details and unverified areas.
 
-`assignment_state.ps1` is loaded by the common module. `run_assignment_worker.ps1` is an internal host invoked only with a matching durable invocation ID. `repair_assignment_state.ps1 -Agent <owner> [-AssignmentId <id>]` reconciles journals and confirmed exits in a configured target. See `../docs/recovery_design.md` for the state contract, blocked cases and deployment requirements. `HARNESS_CODEX_PATH` selects an explicit CLI executable, including a fake CLI for offline tests.
+`assignment_state.ps1` is loaded by the common module. `harness_common.ps1` is only a loader: leases live in `harness_lease.ps1`, paths and file writes in `harness_files.ps1`, child processes in `harness_process.ps1`, profile access in `harness_profile.ps1` and queue recovery and retry history in `assignment_queue.ps1`. `run_assignment_worker.ps1` is an internal host invoked only with a matching durable invocation ID. `repair_assignment_state.ps1 -Agent <owner> [-AssignmentId <id>]` reconciles journals and confirmed exits in a configured target. See `../docs/recovery_design.md` for the state contract, blocked cases and deployment requirements. `HARNESS_CODEX_PATH` selects an explicit CLI executable, including a fake CLI for offline tests.
 
 # 2026-10-15 추가 진입점
 

@@ -219,7 +219,12 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 | 구현 파일 | 역할 |
 | --- | --- |
-| [harness_common.ps1](../scripts/harness_common.ps1) | 설정·경로·쓰기·프로세스·보고서·잠금·배정·실패 이력 공통 함수 |
+| [harness_common.ps1](../scripts/harness_common.ps1) | 공통 함수 로더. 모든 스크립트가 이 파일 하나를 불러오며, 아래 모듈과 provider·사용량·증거 모듈을 차례로 불러옴 |
+| [harness_lease.ps1](../scripts/harness_lease.ps1) | 잠금 lease 획득·반환·갱신·활성 확인 (`harness_common.ps1`이 불러옴) |
+| [harness_files.ps1](../scripts/harness_files.ps1) | OS·경로 처리, 엔진 루트, UTF-8 쓰기, 프로젝트 경로 검증, 테스트 결과 기록 (`harness_common.ps1`이 불러옴) |
+| [harness_process.ps1](../scripts/harness_process.ps1) | PowerShell 실행 파일 찾기, 자식 프로세스 실행, 프로필 셸 명령 실행 (`harness_common.ps1`이 불러옴) |
+| [harness_profile.ps1](../scripts/harness_profile.ps1) | 프로필 읽기·캐시, 설정 경로·명령·실패 패턴, markdown 값 읽기 (`harness_common.ps1`이 불러옴) |
+| [assignment_queue.ps1](../scripts/assignment_queue.ps1) | 작업 큐 디렉터리, 오래된 진행 작업 복구, 재시도 횟수, 인계 문맥 (`harness_common.ps1`이 불러옴) |
 | [git_workflow_common.ps1](../scripts/git_workflow_common.ps1) | Git 상태·브랜치·tree·worktree·검증·승격·승인 공통 함수 |
 | [github_pr_common.ps1](../scripts/github_pr_common.ps1) | gh 탐색·호출·JSON·PR/check 상태 공통 함수 |
 | [github_policy_common.ps1](../scripts/github_policy_common.ps1) | GitHub repository/ruleset 조회·정책 판정·payload 생성 |

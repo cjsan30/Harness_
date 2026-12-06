@@ -53,7 +53,7 @@ provider가 명시적 실패나 불완전한 응답을 내면 프로세스 종�
 ## I4. 종료가 확인되지 않은 worker는 자동 재실행·해제하지 않음
 
 `starting`·`running` 상태로 남은 worker는 프로세스가 사라졌더라도 자동으로 다시 큐에 넣거나 다시 실행하지 않습니다. 사람이 확인할 때까지 실패로 닫습니다(fail closed).
-구현: `assignment_state.ps1`, `harness_common.ps1`(`Restore-StaleInProgressAssignments`), `run_assignment_worker.ps1`
+구현: `assignment_state.ps1`, `assignment_queue.ps1`(`Restore-StaleInProgressAssignments`), `run_assignment_worker.ps1`
 
 - `test_harness_recovery.ps1` :: `durable prelaunch intent blocks recovery and duplicate start`
 - `test_harness_recovery.ps1` :: `running worker with a vanished process is neither requeued, relaunched nor refunded`
@@ -63,7 +63,7 @@ provider가 명시적 실패나 불완전한 응답을 내면 프로세스 종�
 ## I5. 잠금은 lease 객체로만, 경과 시간으로 소유자를 무시하지 않음
 
 잠금은 lease를 받아(acquire) 반환(release)합니다. 오래됐다는 이유만으로 살아 있는 소유자의 잠금을 무시하거나 지우지 않습니다.
-구현: `harness_common.ps1`(lock 함수들)
+구현: `harness_lease.ps1`
 
 - `test_harness_safety.ps1` :: `live lock cannot expire by age`
 - `test_harness_safety.ps1` :: `another process cannot release owner lock`
