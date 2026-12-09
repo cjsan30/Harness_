@@ -318,6 +318,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 | [assignment_evidence.ps1](../scripts/assignment_evidence.ps1) | 실제 검증 실행, Git·소스 snapshot, 로그·assignment·worker 연결 및 재검사 |
 | [test_assignment_evidence.ps1](../scripts/test_assignment_evidence.ps1) | 거짓 pass, 실패/오래된 증거, source/log 변경, 재검증, seed 소비 경로 회귀 |
 | [test_seed_dispatch.ps1](../scripts/test_seed_dispatch.ps1) | `dispatch_seed_plan.ps1` 전체 실행 회귀(fake worker): 생성만, dry-run, 통과, 통과 건너뛰기, 미확인 worker 차단, 실패 후 재배정, 시도 소진, `-Resume` 재개, 예산 중단 |
+| [test_retry_dispatch.ps1](../scripts/test_retry_dispatch.ps1) | `dispatch_retry_prompt.ps1` 전체 실행 회귀(fake worker): 통과 보고서 생략, 없는 prompt, 생성만, compile 실패 담당자 상향, 대기 작업 재사용, worker 통과, worker 실패 종료 코드 |
 
 기존 complete/invoke/복구/seed/status 경로에 연결했습니다. 명령 실행 성공과 제품 동작의 독립 검증은 구분합니다. [계약·명령·한계](assignment_evidence.md)를 참고하세요.
 
