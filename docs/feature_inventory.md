@@ -92,7 +92,11 @@ Markdown seed 계획을 작업으로 분해해 순차 실행합니다. 재시도
 
 | 구현 파일 | 역할 |
 | --- | --- |
-| [dispatch_seed_plan.ps1](../scripts/dispatch_seed_plan.ps1) | 계획 파싱, 배정·재시도·재개, 통과한 작업을 즉시 `dev`로 승격(다음 작업은 `dev`에서 출발), 병합된 작업 worktree·브랜치 정리 |
+| [dispatch_seed_plan.ps1](../scripts/dispatch_seed_plan.ps1) | 계획 파싱, 배정·재시도·재개, 통과한 작업을 즉시 `dev`로 승격(다음 작업은 `dev`에서 출발), 병합된 작업 worktree·브랜치 정리. 진입점과 작업별 반복만 두고 기능은 아래 모듈에 있음 |
+| [seed_plan.ps1](../scripts/seed_plan.ps1) | seed 계획 파일 찾기, 작업 블록·절 파싱 (`dispatch_seed_plan.ps1`이 불러옴) |
+| [seed_assignment.ps1](../scripts/seed_assignment.ps1) | 계획 작업의 기존 상태(대기·통과·실패) 조회, 작업 상태 기록, 배정 로그 (`dispatch_seed_plan.ps1`이 불러옴) |
+| [seed_retry.ps1](../scripts/seed_retry.ps1) | worker 실행과 재시도 반복: 실패 분석을 붙인 재배정, provider·환경 재시도, 중단 판단 (`dispatch_seed_plan.ps1`이 불러옴) |
+| [seed_promotion.ps1](../scripts/seed_promotion.ps1) | 통과 작업의 feature 확정·`dev` 병합·정리, main 승인 후보 준비 (`dispatch_seed_plan.ps1`이 불러옴) |
 | [run_seed_handoff.ps1](../scripts/run_seed_handoff.ps1) | hook 갱신·preflight·계획 실행을 한 진입점으로 연결 |
 | [get_seed_handoff_resume.ps1](../scripts/get_seed_handoff_resume.ps1) | 완료/대기/실행/실패/누락/복구 상태와 재개 명령을 Markdown·JSON으로 기록 |
 

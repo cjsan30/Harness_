@@ -135,8 +135,9 @@ Test-Case 'seed resume never trusts a legacy pass file' {
     }finally{$env:CODEX_HARNESS_ROOT=$old}
 }
 # Load the production functions without running dispatch's orchestration entry point.
-$dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'dispatch_seed_plan.ps1'),[ref]$null,[ref]$null)
-foreach($name in @('Get-AssignmentLifecycleRecord','Finalize-FeatureBranchForSeedAssignment')){
+foreach($source in @(@('seed_assignment.ps1','Get-AssignmentLifecycleRecord'),@('seed_promotion.ps1','Finalize-FeatureBranchForSeedAssignment'))){
+    $dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $source[0]),[ref]$null,[ref]$null)
+    $name=$source[1]
     $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }

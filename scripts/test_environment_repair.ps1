@@ -155,7 +155,7 @@ Case unit 'environment failures with a declared repair are repaired, others stop
 }
 
 # Dispatcher: a repaired environment retries without using a worker attempt; a failed repair stops.
-$dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'dispatch_seed_plan.ps1'),[ref]$null,[ref]$null)
+$dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'seed_retry.ps1'),[ref]$null,[ref]$null)
 foreach($name in @('Get-LatestAttemptFailure','New-WorkerOutcome','Invoke-AssignmentWorkerWithRetry')){
     $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     . ([scriptblock]::Create($definition.Extent.Text))

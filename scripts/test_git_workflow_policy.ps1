@@ -269,7 +269,7 @@ exit 1
     # Serial seed plans: assignments start from dev and are promoted as they pass
     # (field findings F-10, F-11). Production functions are loaded without running
     # dispatch's orchestration entry point.
-    $dispatchAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'dispatch_seed_plan.ps1'), [ref]$null, [ref]$null)
+    $dispatchAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'seed_promotion.ps1'), [ref]$null, [ref]$null)
     foreach ($name in @('Test-SeedAssignmentPromoted', 'Remove-MergedSeedAssignmentBranch')) {
         $definition = $dispatchAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
         . ([scriptblock]::Create($definition.Extent.Text))
