@@ -1,15 +1,17 @@
 # Loaded by dispatch_seed_plan.ps1. Seed plan location and parsing: assignment blocks and their sections.
-# Reads the dispatcher's script variables: $rootDir, $seedPlansDir.
+# Functions that need run settings take -Run, the context built by New-SeedRunContext (seed_run.ps1).
 function Resolve-SeedPlanPath {
     param(
+        [Parameter(Mandatory = $true)]
+        $Run,
         [string]$RequestedPlanFile
     )
 
     if (-not [string]::IsNullOrWhiteSpace($RequestedPlanFile)) {
-        return Resolve-ProjectPath -RootDir $rootDir -ProjectPath $RequestedPlanFile -Label "seed.plan_file"
+        return Resolve-ProjectPath -RootDir $Run.RootDir -ProjectPath $RequestedPlanFile -Label "seed.plan_file"
     }
 
-    $latestPlan = Get-ChildItem -LiteralPath $seedPlansDir -File -ErrorAction SilentlyContinue |
+    $latestPlan = Get-ChildItem -LiteralPath $Run.SeedPlansDir -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -ne ".gitkeep" } |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
@@ -136,5 +138,48 @@ function Get-SeedAssignmentDefinition {
         Task = $taskText
         Acceptance = $acceptanceText
         Notes = $notesText
+    }
+}
+
+# Reads the plan to dispatch: its id, serial dispatch mode, summary and assignment blocks.
+# Returns $null when no plan exists.
+function Read-SeedPlan {
+    param(
+        [Parameter(Mandatory = $true)]
+        $Run,
+        [string]$PlanFile
+    )
+
+    $planPath = Resolve-SeedPlanPath -Run $Run -RequestedPlanFile $PlanFile
+    if ([string]::IsNullOrWhiteSpace($planPath)) {
+        return $null
+    }
+
+    $planContent = Get-Content -LiteralPath $planPath
+    $planId = Get-MarkdownValue -Content $planContent -Key "plan_id"
+    if ([string]::IsNullOrWhiteSpace($planId)) {
+        $planId = [System.IO.Path]::GetFileNameWithoutExtension($planPath)
+    }
+    $planId = Get-GitSafeBranchToken -Value $planId
+    $dispatchMode = Get-MarkdownValue -Content $planContent -Key "dispatch_mode"
+    if ([string]::IsNullOrWhiteSpace($dispatchMode)) {
+        $dispatchMode = "serial"
+    }
+    if ($dispatchMode -ne "serial") {
+        throw "unsupported dispatch_mode '$dispatchMode'; only 'serial' is currently supported"
+    }
+    $assignmentBlocks = Get-SeedAssignmentBlocks -Content $planContent
+    if ($assignmentBlocks.Count -eq 0) {
+        throw "seed plan does not contain any '## Assignment' blocks: $planPath"
+    }
+
+    return [pscustomobject]@{
+        Path = $planPath
+        RelativePath = Get-RelativeProjectPath -RootDir $Run.RootDir -AbsolutePath $planPath
+        Id = $planId
+        DispatchMode = $dispatchMode
+        Summary = Get-MarkdownValue -Content $planContent -Key "summary"
+        Blocks = $assignmentBlocks
+        SummaryFile = Join-Path $Run.SeedPlansDir ($planId + "__dispatch_summary.md")
     }
 }

@@ -1,7 +1,9 @@
 # Loaded by dispatch_seed_plan.ps1. Worker launch and the retry loop: requeue with failure analysis, provider and environment retries, stop decisions.
-# Reads the dispatcher's script variables: $DryRun, $Ephemeral, $MaxWorkerAttempts, $Model, $PreflightOnly, $ProviderRetryDelaySeconds, $agentRunsDir, $assignmentLog, $dispatchPackets, $environmentRepairLimit, $providerRetryLimit, $rootDir.
+# Functions that need run settings take -Run, the context built by New-SeedRunContext (seed_run.ps1).
 function Invoke-AssignmentWorker {
     param(
+        [Parameter(Mandatory = $true)]
+        $Run,
         [Parameter(Mandatory = $true)]
         [string]$Owner,
         [Parameter(Mandatory = $true)]
@@ -13,16 +15,16 @@ function Invoke-AssignmentWorker {
         "-Agent", $Owner,
         "-AssignmentId", $CurrentAssignmentId
     )
-    if ($Ephemeral) {
+    if ($Run.Ephemeral) {
         $invokeArgs += "-Ephemeral"
     }
-    if (-not [string]::IsNullOrWhiteSpace($Model)) {
-        $invokeArgs += @("-Model", $Model)
+    if (-not [string]::IsNullOrWhiteSpace($Run.Model)) {
+        $invokeArgs += @("-Model", $Run.Model)
     }
-    if ($DryRun) {
+    if ($Run.DryRun) {
         $invokeArgs += "-DryRun"
     }
-    if ($PreflightOnly) {
+    if ($Run.PreflightOnly) {
         $invokeArgs += "-PreflightOnly"
     }
 
@@ -45,6 +47,8 @@ function Remove-PreviousFailureSection {
 function Requeue-FailedAssignment {
     param(
         [Parameter(Mandatory = $true)]
+        $Run,
+        [Parameter(Mandatory = $true)]
         [string]$Owner,
         [Parameter(Mandatory = $true)]
         [string]$AssignmentId,
@@ -52,11 +56,11 @@ function Requeue-FailedAssignment {
         [string]$FailureContext = ""
     )
 
-    $ownerDirs = Get-AssignmentDirectories -RootDir $rootDir -Owner $Owner
-    $queueLease = Enter-AssignmentQueue $rootDir $Owner
+    $ownerDirs = Get-AssignmentDirectories -RootDir $Run.RootDir -Owner $Owner
+    $queueLease = Enter-AssignmentQueue $Run.RootDir $Owner
     try {
-    if (Test-AssignmentWorkerUnsettled $rootDir $AssignmentId) { throw 'unresolved worker prevents retry' }
-    $current = Get-AssignmentLifecycleRecord -Owner $Owner -AssignmentId $AssignmentId
+    if (Test-AssignmentWorkerUnsettled $Run.RootDir $AssignmentId) { throw 'unresolved worker prevents retry' }
+    $current = Get-AssignmentLifecycleRecord -Run $Run -Owner $Owner -AssignmentId $AssignmentId
     if ($current.State -ne "done" -or $current.Result -ne "fail") {
         throw "cannot requeue assignment $AssignmentId because the latest state is $($current.State)/$($current.Result)"
     }
@@ -80,7 +84,7 @@ function Requeue-FailedAssignment {
     $retryTimestamp = (Get-Date).ToString("o")
     # The failure memo replaces raw worker output: it is short, deduplicated and
     # replaces the previous section instead of growing the prompt on every retry.
-    $memo = Get-HarnessFailureMemoText $rootDir $AssignmentId
+    $memo = Get-HarnessFailureMemoText $Run.RootDir $AssignmentId
     if (-not [string]::IsNullOrWhiteSpace($memo)) { $FailureContext = $memo }
     $updated = Remove-PreviousFailureSection $updated
     $failureSummary = $FailureContext.Trim()
@@ -107,7 +111,7 @@ $failureBlock
     $targetPath = Join-Path $ownerDirs.Inbox ($AssignmentId + ".md")
     Move-FileWithUpdatedContent -SourcePath $current.File -TargetPath $targetPath -UpdatedContent $updated -QueueLease $queueLease
 
-    $packetPath = Join-Path $dispatchPackets ($AssignmentId + ".md")
+    $packetPath = Join-Path $Run.DispatchPackets ($AssignmentId + ".md")
     if ((Test-Path -LiteralPath $packetPath) -and -not [string]::IsNullOrWhiteSpace($failureSummary)) {
         Write-Utf8File -Path $packetPath -Content (Remove-PreviousFailureSection ([IO.File]::ReadAllText($packetPath)))
         $packetRetryNote = @"
@@ -132,7 +136,7 @@ $failureBlock
   - retry_attempt: $NextAttempt
   - assignment: $([System.IO.Path]::GetFileName($targetPath))
 "@
-    Append-Utf8File -Path $assignmentLog -Content $entry
+    Append-Utf8File -Path $Run.AssignmentLog -Content $entry
     return $targetPath
     } finally { Release-HarnessLock $queueLease }
 }
@@ -140,13 +144,15 @@ $failureBlock
 function Get-AssignmentFailureContext {
     param(
         [Parameter(Mandatory = $true)]
+        $Run,
+        [Parameter(Mandatory = $true)]
         [string]$AssignmentId,
         [string]$FallbackFile = ""
     )
 
     $contextParts = New-Object System.Collections.Generic.List[string]
-    $summaryPath = Join-Path $agentRunsDir ($AssignmentId + "__summary.md")
-    $runLogPath = Join-Path $agentRunsDir ($AssignmentId + "__run.log")
+    $summaryPath = Join-Path $Run.AgentRunsDir ($AssignmentId + "__summary.md")
+    $runLogPath = Join-Path $Run.AgentRunsDir ($AssignmentId + "__run.log")
 
     if (Test-Path -LiteralPath $summaryPath) {
         $summaryText = Get-Content -Raw -LiteralPath $summaryPath
@@ -183,12 +189,14 @@ function Get-AssignmentFailureContext {
 function Get-LatestAttemptFailure {
     param(
         [Parameter(Mandatory = $true)]
+        $Run,
+        [Parameter(Mandatory = $true)]
         [string]$AssignmentId
     )
 
-    $worker = Get-AssignmentWorkerRecord $rootDir $AssignmentId
+    $worker = Get-AssignmentWorkerRecord $Run.RootDir $AssignmentId
     if ($null -eq $worker) { return $null }
-    $history = Read-HarnessFailureHistory $rootDir $AssignmentId
+    $history = Read-HarnessFailureHistory $Run.RootDir $AssignmentId
     $entry = @($history.attempts | Where-Object { $_.invocation_id -ceq $worker.invocation_id } | Select-Object -Last 1)
     if ($entry.Count -eq 0) { return $null }
     return [pscustomobject]@{ Entry = $entry[0]; History = $history }
@@ -210,6 +218,8 @@ function New-WorkerOutcome {
 function Invoke-AssignmentWorkerWithRetry {
     param(
         [Parameter(Mandatory = $true)]
+        $Run,
+        [Parameter(Mandatory = $true)]
         [string]$Owner,
         [Parameter(Mandatory = $true)]
         [string]$AssignmentId
@@ -220,12 +230,12 @@ function Invoke-AssignmentWorkerWithRetry {
     $environmentRepairs = 0
     $lastError = ""
     $lastClass = "none"
-    while ($attempt -lt $MaxWorkerAttempts) {
+    while ($attempt -lt $Run.MaxWorkerAttempts) {
         $attempt += 1
-        $workerResult = Invoke-AssignmentWorker -Owner $Owner -CurrentAssignmentId $AssignmentId
-        $state = Get-AssignmentLifecycleRecord -Owner $Owner -AssignmentId $AssignmentId
+        $workerResult = Invoke-AssignmentWorker -Run $Run -Owner $Owner -CurrentAssignmentId $AssignmentId
+        $state = Get-AssignmentLifecycleRecord -Run $Run -Owner $Owner -AssignmentId $AssignmentId
 
-        if ($DryRun -or $PreflightOnly) {
+        if ($Run.DryRun -or $Run.PreflightOnly) {
             return New-WorkerOutcome -Success $workerResult.Success -Attempts $attempt -Result "not-run" -ErrorText $workerResult.Output
         }
 
@@ -240,7 +250,7 @@ function Invoke-AssignmentWorkerWithRetry {
             return New-WorkerOutcome -Success $false -Attempts ($attempt - 1) -Result "fail" -ErrorText $lastError -StopKind "budget" -StopReason ("execution budget reached: " + $Matches[1].Trim())
         }
 
-        $failure = Get-LatestAttemptFailure -AssignmentId $AssignmentId
+        $failure = Get-LatestAttemptFailure -Run $Run -AssignmentId $AssignmentId
         $decision = [pscustomobject]@{ action = "retry"; reason = "worker failed" }
         if ($null -ne $failure) {
             $lastClass = $failure.Entry.class
@@ -248,28 +258,28 @@ function Invoke-AssignmentWorkerWithRetry {
         }
 
         if ($decision.action -eq "repair") {
-            if ($environmentRepairs -ge $environmentRepairLimit) {
+            if ($environmentRepairs -ge $Run.EnvironmentRepairLimit) {
                 return New-WorkerOutcome -Success $false -Attempts $attempt -Result "fail" -ErrorText $lastError -StopKind "needs_operator" -StopReason ("environment problem remained after $environmentRepairs repair(s): " + $decision.reason) -FailureClass $lastClass
             }
             $environmentRepairs += 1
-            $repair = Invoke-HarnessEnvironmentRepair $rootDir $decision.repair
+            $repair = Invoke-HarnessEnvironmentRepair $Run.RootDir $decision.repair
             if (-not $repair.Success) {
                 return New-WorkerOutcome -Success $false -Attempts $attempt -Result "fail" -ErrorText $lastError -StopKind "needs_operator" -StopReason ("environment problem and repair failed: " + $repair.Message) -FailureClass $lastClass
             }
             # The environment, not the work, failed: the retry does not use a worker attempt.
             $attempt -= 1
-            Requeue-FailedAssignment -Owner $Owner -AssignmentId $AssignmentId -NextAttempt ($attempt + 1) -FailureContext $lastError | Out-Null
+            Requeue-FailedAssignment -Run $Run -Owner $Owner -AssignmentId $AssignmentId -NextAttempt ($attempt + 1) -FailureContext $lastError | Out-Null
             continue
         }
         if ($decision.action -eq "provider_retry") {
-            if ($providerRetries -ge $providerRetryLimit) {
+            if ($providerRetries -ge $Run.ProviderRetryLimit) {
                 return New-WorkerOutcome -Success $false -Attempts $attempt -Result "fail" -ErrorText $lastError -StopKind "needs_operator" -StopReason ("provider kept failing after $providerRetries retries: " + $decision.reason) -FailureClass $lastClass
             }
             $providerRetries += 1
             # A provider outage does not use up one of this run's worker attempts.
             $attempt -= 1
-            Requeue-FailedAssignment -Owner $Owner -AssignmentId $AssignmentId -NextAttempt ($attempt + 1) -FailureContext $lastError | Out-Null
-            if ($ProviderRetryDelaySeconds -gt 0) { Start-Sleep -Seconds ($ProviderRetryDelaySeconds * $providerRetries) }
+            Requeue-FailedAssignment -Run $Run -Owner $Owner -AssignmentId $AssignmentId -NextAttempt ($attempt + 1) -FailureContext $lastError | Out-Null
+            if ($Run.ProviderRetryDelaySeconds -gt 0) { Start-Sleep -Seconds ($Run.ProviderRetryDelaySeconds * $providerRetries) }
             continue
         }
         if ($decision.action -in @("stop_budget", "stop_repeated", "stop_needs_operator")) {
@@ -277,11 +287,11 @@ function Invoke-AssignmentWorkerWithRetry {
             return New-WorkerOutcome -Success $false -Attempts $attempt -Result "fail" -ErrorText $lastError -StopKind $kind -StopReason $decision.reason -FailureClass $lastClass
         }
 
-        if ($attempt -ge $MaxWorkerAttempts) {
+        if ($attempt -ge $Run.MaxWorkerAttempts) {
             break
         }
 
-        Requeue-FailedAssignment -Owner $Owner -AssignmentId $AssignmentId -NextAttempt $attempt -FailureContext $lastError | Out-Null
+        Requeue-FailedAssignment -Run $Run -Owner $Owner -AssignmentId $AssignmentId -NextAttempt $attempt -FailureContext $lastError | Out-Null
     }
 
     return New-WorkerOutcome -Success $false -Attempts $attempt -Result "fail" -ErrorText $lastError -FailureClass $lastClass

@@ -167,17 +167,17 @@ Test-Case 'a promoted pass stays verified after its worktree is removed (F-30)' 
     Assert-Rejected {Assert-AssignmentCompletionEvidence $root 'tester' 'task' (DoneText $root)}
 }
 Test-Case 'dispatch lifecycle rejects a pass after source changes' {
-    $rootDir=New-Fixture;$null=Assert-Pass $rootDir
-    Assert-True ((Get-AssignmentLifecycleRecord 'tester' 'task').Result -eq 'pass') 'verified pass not recognized'
+    $rootDir=New-Fixture;$null=Assert-Pass $rootDir;$run=[pscustomobject]@{RootDir=$rootDir}
+    Assert-True ((Get-AssignmentLifecycleRecord -Run $run -Owner 'tester' -AssignmentId 'task').Result -eq 'pass') 'verified pass not recognized'
     Write-Utf8File (Join-Path $rootDir 'source.txt') 'changed'
-    Assert-Rejected {Get-AssignmentLifecycleRecord 'tester' 'task'}
+    Assert-Rejected {Get-AssignmentLifecycleRecord -Run $run -Owner 'tester' -AssignmentId 'task'}
 }
 Test-Case 'feature finalization rejects missing proof before touching Git' {
-    $rootDir=New-Fixture;$dirs=Get-AssignmentDirectories $rootDir 'tester'
+    $rootDir=New-Fixture;$dirs=Get-AssignmentDirectories $rootDir 'tester';$run=[pscustomobject]@{RootDir=$rootDir}
     Write-Utf8File (Join-Path $dirs.Done 'task__pass.md') "- assignment_id: task`n- status: done`n- result: pass`n"
     $before=Get-AssignmentCodeSnapshot $rootDir $rootDir
     $rejection=''
-    try {Finalize-FeatureBranchForSeedAssignment 'tester' 'task' 'tester/task'|Out-Null} catch {$rejection=$_.Exception.Message}
+    try {Finalize-FeatureBranchForSeedAssignment -Run $run -Owner 'tester' -AssignmentId 'task' -FeatureBranch 'tester/task'|Out-Null} catch {$rejection=$_.Exception.Message}
     Assert-True ($rejection -like '*no unique execution evidence*') 'finalization did not fail at the evidence guard'
     Assert-True (Test-AssignmentSnapshotEqual $before (Get-AssignmentCodeSnapshot $rootDir $rootDir)) 'finalization changed source or index'
 }

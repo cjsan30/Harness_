@@ -160,11 +160,11 @@ foreach($name in @('Get-LatestAttemptFailure','New-WorkerOutcome','Invoke-Assign
     $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
-$DryRun=$false;$PreflightOnly=$false;$ProviderRetryDelaySeconds=0;$providerRetryLimit=2;$environmentRepairLimit=2
-function Get-AssignmentLifecycleRecord($Owner,$AssignmentId){return [pscustomobject]@{State='done';Result=$script:lastResult}}
-function Requeue-FailedAssignment($Owner,$AssignmentId,$NextAttempt,$FailureContext){$script:requeues++}
+# Seed functions read run settings from the context that New-SeedRunContext builds in production.
+function Get-AssignmentLifecycleRecord($Run,$Owner,$AssignmentId){return [pscustomobject]@{State='done';Result=$script:lastResult}}
+function Requeue-FailedAssignment($Run,$Owner,$AssignmentId,$NextAttempt,$FailureContext){$script:requeues++}
 function Invoke-HarnessEnvironmentRepair($RootDir,$RepairId){$script:repairCalls++;return [pscustomobject]@{Success=$script:repairWorks;Message="fake $RepairId"}}
-function Invoke-AssignmentWorker($Owner,$CurrentAssignmentId){
+function Invoke-AssignmentWorker($Run,$Owner,$CurrentAssignmentId){
     $step=$script:scenario[$script:launches];$script:launches++
     if($step -eq 'pass'){$script:lastResult='pass';return [pscustomobject]@{Success=$true;ExitCode=0;Output='ok'}}
     $worker=[pscustomobject]@{version=1;invocation_id=[Guid]::NewGuid().ToString('N');assignment_id=$CurrentAssignmentId;owner='tester';root=[IO.Path]::GetFullPath($rootDir);status='settled'}
@@ -174,8 +174,9 @@ function Invoke-AssignmentWorker($Owner,$CurrentAssignmentId){
     return [pscustomobject]@{Success=$false;ExitCode=1;Output='worker failed'}
 }
 function Run-Scenario([string[]]$Steps,[bool]$RepairWorks,[int]$MaxAttempts=1){
-    $script:rootDir=Fixture;$script:scenario=$Steps;$script:launches=0;$script:requeues=0;$script:repairCalls=0;$script:repairWorks=$RepairWorks;$script:MaxWorkerAttempts=$MaxAttempts
-    return Invoke-AssignmentWorkerWithRetry -Owner 'tester' -AssignmentId 'task'
+    $script:rootDir=Fixture;$script:scenario=$Steps;$script:launches=0;$script:requeues=0;$script:repairCalls=0;$script:repairWorks=$RepairWorks
+    $script:Run=[pscustomobject]@{RootDir=$script:rootDir;DryRun=$false;PreflightOnly=$false;Ephemeral=$false;Model='';ProviderRetryDelaySeconds=0;ProviderRetryLimit=2;EnvironmentRepairLimit=2;MaxWorkerAttempts=$MaxAttempts;AgentRunsDir=(Join-Path $script:rootDir 'harness/reports/agent_runs');AssignmentLog=(Join-Path $script:rootDir 'harness/reports/assignment_log.md');DispatchPackets=(Join-Path $script:rootDir 'harness/reports/dispatch_packets')}
+    return Invoke-AssignmentWorkerWithRetry -Run $script:Run -Owner 'tester' -AssignmentId 'task'
 }
 Case integration 'a repaired environment retries without using a worker attempt' {
     $o=Run-Scenario @('docker','pass') $true 1
