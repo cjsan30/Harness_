@@ -58,7 +58,7 @@ Preferred PowerShell entry points:
 - `audit_porting_layout.ps1`
 - `audit_git_remote_auth.ps1`
 - `bootstrap_initial_commit.ps1`
-- `init_project_adapter.ps1`
+- `init_project_adapter.ps1` (loads `project_init.ps1`; language presets are data in `configs/adapter_presets.json`)
 - `claim_assignment.ps1`
 - `complete_assignment.ps1`
 

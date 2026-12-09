@@ -21,7 +21,9 @@ Windows/POSIX 경로 변환, PowerShell 탐색, WSL의 native pwsh 요구, XDG �
 
 | 구현 파일 | 역할 |
 | --- | --- |
-| [init_project_adapter.ps1](../scripts/init_project_adapter.ps1) | 프리셋 목록·추론·선택, 프로필/프롬프트/기본 문서/ignore/attributes 초기화 |
+| [init_project_adapter.ps1](../scripts/init_project_adapter.ps1) | 프리셋 목록·추론·선택, 프로필/프롬프트/기본 문서/ignore/attributes 초기화 (`project_init.ps1`을 불러옴) |
+| [project_init.ps1](../scripts/project_init.ps1) | 초기화 공통 함수: 요구사항 읽기·요약, 스택 추론, 담당자 구성, 프리셋 적용, ignore/attributes 규칙 병합 |
+| [adapter_presets.json](../configs/adapter_presets.json) | 언어 프리셋 데이터: 언어 별칭, runtime, 담당자 유형, 명령, framework별 변경, build wrapper |
 | [generate_profile_docs.ps1](../scripts/generate_profile_docs.ps1) | 활성 프로필의 설정·명령·담당자 문서 생성 |
 
 ## 3. 요구사항 접수 및 시작
@@ -215,6 +217,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 ## 템플릿과 정책 문서
 
 - [프로젝트 프로필](../configs/project_profile.template.json): 프로젝트·명령·담당자·실패 패턴·Git·산출물 경로
+- [언어 프리셋](../configs/adapter_presets.json): `init`이 언어·framework별 명령과 담당자 유형을 고르는 데이터
 - [Intake](project_intake.template.md): 요구사항, 성공 기준, 환경 및 초기 작업 계획
 - [담당자 계획](subagent_plan.template.md), [첫 지시문](subagent_first_prompts.template.md), [seed 계획](../project/prompts/manager_main_seed.md)
 - [Git 정책](../configs/git_policy.md), [재시도 정책](../configs/retry_dispatch_policy.md), [기능 체크리스트](../configs/harness_checklist.md)
