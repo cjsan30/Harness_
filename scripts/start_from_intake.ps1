@@ -11,94 +11,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "harness_common.ps1")
-. (Join-Path $PSScriptRoot "intake_safety.ps1")
+. (Join-Path $PSScriptRoot "intake_document.ps1")
 
 $rootDir = Get-HarnessRoot -ScriptDirectory $PSScriptRoot
 $templatePath = Resolve-HarnessEnginePath -RootDir $rootDir -ProjectPath "harness/docs/project_intake.template.md" -Label "project intake template"
 $intakePath = Resolve-ProjectPath -RootDir $rootDir -ProjectPath $IntakeFile -Label "project intake file"
-
-function Get-IntakeSectionText {
-    param(
-        [Parameter(Mandatory = $true)]
-        [AllowEmptyCollection()]
-        [AllowEmptyString()]
-        [string[]]$Lines,
-        [Parameter(Mandatory = $true)]
-        [string]$SectionName,
-        [int]$Level = 2
-    )
-
-    $header = ("#" * $Level) + " " + $SectionName
-    $startIndex = -1
-    for ($i = 0; $i -lt $Lines.Count; $i++) {
-        if ($Lines[$i].Trim() -eq $header) {
-            $startIndex = $i + 1
-            break
-        }
-    }
-
-    if ($startIndex -lt 0 -or $startIndex -ge $Lines.Count) {
-        return ""
-    }
-
-    $endIndex = $Lines.Count
-    for ($i = $startIndex; $i -lt $Lines.Count; $i++) {
-        $trimmed = $Lines[$i].Trim()
-        if ($trimmed -match "^#{1,$Level} ") {
-            $endIndex = $i
-            break
-        }
-    }
-
-    if ($endIndex -le $startIndex) {
-        return ""
-    }
-
-    return (@($Lines[$startIndex..($endIndex - 1)]) -join [Environment]::NewLine).Trim()
-}
-
-function Get-IntakeBlocks {
-    param(
-        [Parameter(Mandatory = $true)]
-        [AllowEmptyCollection()]
-        [AllowEmptyString()]
-        [string[]]$Lines,
-        [Parameter(Mandatory = $true)]
-        [string]$Header
-    )
-
-    $blocks = @()
-    $current = @()
-    $inside = $false
-    foreach ($line in $Lines) {
-        $trimmed = $line.Trim()
-        if ($trimmed -eq $Header) {
-            if ($inside) {
-                $blocks += ,@($current)
-                $current = @()
-            }
-            $inside = $true
-            continue
-        }
-
-        if ($inside -and $trimmed.StartsWith("## ") -and $trimmed -ne $Header) {
-            $blocks += ,@($current)
-            $current = @()
-            $inside = $false
-            continue
-        }
-
-        if ($inside) {
-            $current += $line
-        }
-    }
-
-    if ($inside) {
-        $blocks += ,@($current)
-    }
-
-    return @($blocks)
-}
 
 function ConvertTo-IntakeToken {
     param([string]$Value)
@@ -111,40 +28,6 @@ function ConvertTo-IntakeToken {
     }
 
     return $token
-}
-
-function Test-IntakePlaceholder {
-    param([string]$Value)
-
-    if ([string]::IsNullOrWhiteSpace($Value)) {
-        return $true
-    }
-
-    $trimmed = $Value.Trim()
-    $normalized = ($trimmed -replace "^[\s>*-]+", "").Trim()
-    return ($normalized -eq "none" -or
-        $normalized -eq "no known constraints" -or
-        $normalized -eq "observable pass condition" -or
-        $normalized.StartsWith("<") -or
-        $trimmed.StartsWith("Write a concrete task") -or
-        $trimmed.StartsWith("Describe what must be built") -or
-        $trimmed.StartsWith("Leave command values blank") -or
-        $trimmed.StartsWith("Add one or more"))
-}
-
-function Test-IntakeScalarUnset {
-    param([string]$Value)
-
-    if ([string]::IsNullOrWhiteSpace($Value)) {
-        return $true
-    }
-
-    $trimmed = $Value.Trim()
-    return ($trimmed.StartsWith("<") -or
-        $trimmed.StartsWith("Write a concrete task") -or
-        $trimmed.StartsWith("Describe what must be built") -or
-        $trimmed.StartsWith("Leave command values blank") -or
-        $trimmed.StartsWith("Add one or more"))
 }
 
 function Set-ObjectPropertyValue {

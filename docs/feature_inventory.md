@@ -231,7 +231,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 | [test_project_init.ps1](../scripts/test_project_init.ps1) | 프로젝트 초기화 회귀: intake 양식 생성, 미작성 intake 차단, 작성된 intake 검토·첫 커밋 안내, intake 시작 전체 흐름(프로필·문서·env manifest·seed plan), seed 없는 시작 중단, 언어 프리셋 10종, Maven wrapper, 프리셋 목록 |
 | [test_git_workflow_policy.ps1](../scripts/test_git_workflow_policy.ps1) | 브랜치 이름 기본값, 자체 정책 적용 범위, gate 명령 fail-closed, 커밋 규칙, 병합된 브랜치 원격 삭제·승인된 미병합 브랜치 삭제, fake gh로 dev 보호 ruleset 생성·main 보호 유지 검증 |
 | [test_lock_child.ps1](../scripts/test_lock_child.ps1) | 강제 종료·동시 잠금 테스트 전용 자식 프로세스 |
-| [intake_safety.ps1](../scripts/intake_safety.ps1) | 민감정보 구역에서 변수 이름만 전달하고 다른 구역의 흔한 credential 패턴 차단 |
+| [intake_document.ps1](../scripts/intake_document.ps1) | intake 문서 공통 읽기(구역·블록 해석, 빈 값 판정)와 민감정보 구역에서 변수 이름만 전달하고 다른 구역의 흔한 credential 패턴 차단 (start_from_intake·review_project_intake·generate_env_manifest가 불러옴) |
 
 ## 19. Worker 수명 기록과 큐 전환 복구
 
