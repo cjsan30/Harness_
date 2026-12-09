@@ -108,7 +108,7 @@ Intake 원본 파일의 내용을 지우거나 Git 이력을 정리하지는 않
 
 ## 두 번째 구현의 조사 지도
 
-- 잠금과 파일 저장: `scripts/harness_common.ps1`의 Acquire/Release/Update/Test-HarnessLockActive 및 Move-FileWithUpdatedContent.
+- 잠금과 파일 저장: `scripts/harness_lease.ps1`의 Acquire/Release/Update/Test-HarnessLockActive 및 `scripts/harness_files.ps1`의 Move-FileWithUpdatedContent (2026-12 R2 분할 전에는 `harness_common.ps1`).
 - 작업자와 복구: `scripts/invoke_assignment_codex.ps1`, `scripts/invoke_pending_assignment_codex.ps1`, `scripts/run_seed_handoff.ps1`, `scripts/get_seed_handoff_resume.ps1`을 시작점으로 실제 호출 관계 추적.
 - 테스트 확장: `scripts/test_harness_recovery.ps1`, `scripts/test_recovery_child.ps1`에서 fake worker가 살아 있는 동안 부모/host를 종료한 경우와 큐 중단을 검증했습니다. 실제 AI CLI 검증은 아닙니다.
 - 완료한 재현: 부모 강제 종료 + 살아 있는 worker, 큐 목적 파일 생성 직후 중단, journal 기록 직후 중단, 완료 기록 직전 중단, 동시에 복구하는 두 프로세스.
