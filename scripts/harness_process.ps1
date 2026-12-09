@@ -1,4 +1,4 @@
-# Loaded by harness_common.ps1. PowerShell runtime discovery, child processes and configured shell commands.
+# Loaded by harness_common.ps1. PowerShell runtime discovery, child processes, executable checks and configured (logged, redacted) shell commands.
 function Get-HarnessPowerShellExecutable {
     if (-not [string]::IsNullOrWhiteSpace($script:HarnessPowerShellExecutable)) {
         return $script:HarnessPowerShellExecutable
@@ -203,4 +203,70 @@ function Get-HarnessValidationCommandIssues {
     }
 
     return @($issues)
+}
+
+function Invoke-LoggedShellCommand {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir,
+        [Parameter(Mandatory = $true)]
+        [string]$CommandText,
+        [Parameter(Mandatory = $true)]
+        [string]$LogPath
+    )
+
+    $resolvedCommandText = $CommandText
+    if ($resolvedCommandText -match '(^|\s)make(?=\s|$)' -and
+        $null -eq (Get-Command make -ErrorAction SilentlyContinue) -and
+        $null -ne (Get-Command mingw32-make -ErrorAction SilentlyContinue)) {
+        $resolvedCommandText = [System.Text.RegularExpressions.Regex]::Replace(
+            $resolvedCommandText,
+            '(^|\s)make(?=\s|$)',
+            '${1}mingw32-make'
+        )
+    }
+
+    Push-Location -LiteralPath $RootDir
+    try {
+        $result = Invoke-HarnessShellCommand -RootDir $RootDir -CommandText $resolvedCommandText -AllowFailure
+        # Gate logs land in reports and console output; mask credentials first.
+        $text = Protect-HarnessSecretText $result.Output
+        Write-Utf8File -Path $LogPath -Content $text
+        return [pscustomobject]@{
+            ExitCode = $result.ExitCode
+            Success = $result.Success
+            Output = $text.TrimEnd()
+        }
+    } finally {
+        Pop-Location
+    }
+}
+
+function Test-HarnessFileExecutable {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return $false
+    }
+
+    if (Test-HarnessIsWindows) {
+        return $true
+    }
+
+    try {
+        $mode = [System.IO.File]::GetUnixFileMode($Path)
+        $executeMask = [System.IO.UnixFileMode]::UserExecute -bor [System.IO.UnixFileMode]::GroupExecute -bor [System.IO.UnixFileMode]::OtherExecute
+        return (($mode -band $executeMask) -ne 0)
+    } catch {
+        if ($null -ne (Get-Command sh -ErrorAction SilentlyContinue)) {
+            $escapedPath = "'" + $Path.Replace("'", "'\''") + "'"
+            $result = Invoke-HarnessProcess -Executable "sh" -Arguments @("-c", "test -x $escapedPath") -AllowFailure
+            return $result.Success
+        }
+    }
+
+    return $false
 }

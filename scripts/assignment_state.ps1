@@ -1,4 +1,4 @@
-# Loaded by harness_common.ps1. Queue and invocation mutations require their leases.
+# Loaded by harness_common.ps1. Queue and invocation mutations require their leases. Also owns queue directory and invoke lock paths and journaled file moves.
 function Assert-HarnessLeaseOwned {
     param($Lease, [string]$ExpectedPath)
     if ($Lease -isnot [PortableHarness.LockLease]) { throw 'an owned lease is required' }
@@ -249,4 +249,55 @@ function Repair-AssignmentWorkerExit {
             Set-AssignmentWorkerSettled $RootDir $AssignmentId $record.invocation_id $invokeLease
         } finally { Release-HarnessLock $queueLease }
     } finally { Release-HarnessLock $invokeLease }
+}
+
+function Move-FileWithUpdatedContent {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$SourcePath,
+        [Parameter(Mandatory = $true)]
+        [string]$TargetPath,
+        [Parameter(Mandatory = $true)]
+        [string]$UpdatedContent,
+        [Parameter(Mandatory = $true)]$QueueLease
+    )
+
+    Move-AssignmentWithJournal $SourcePath $TargetPath $UpdatedContent $QueueLease
+}
+
+function Get-AssignmentDirectories {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir,
+        [Parameter(Mandatory = $true)]
+        [string]$Owner
+    )
+
+    $assignmentsRoot = Get-HarnessConfiguredPath -RootDir $RootDir -Name "assignments_root" -FallbackRelativePath "harness/assignments"
+    $safeOwner = Assert-SafePathToken -Token $Owner -Label "owner"
+    $ownerRoot = Join-Path $assignmentsRoot $safeOwner
+    $dirs = @{
+        Root = $ownerRoot
+        Inbox = Join-Path $ownerRoot "inbox"
+        InProgress = Join-Path $ownerRoot "in_progress"
+        Done = Join-Path $ownerRoot "done"
+    }
+
+    Ensure-HarnessDirectory -Path $dirs.Root
+    Ensure-HarnessDirectory -Path $dirs.Inbox
+    Ensure-HarnessDirectory -Path $dirs.InProgress
+    Ensure-HarnessDirectory -Path $dirs.Done
+    return $dirs
+}
+
+function Get-AssignmentInvokeLockPath {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir,
+        [Parameter(Mandatory = $true)]
+        [string]$AssignmentId
+    )
+
+    $lockRoot = Get-HarnessLockRoot -RootDir $RootDir
+    return Join-Path $lockRoot ("invoke_" + $AssignmentId)
 }

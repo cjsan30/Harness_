@@ -1,41 +1,4 @@
-# Loaded by harness_common.ps1. Assignment directories, stale recovery, retry counts and handoff context.
-function Get-AssignmentDirectories {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$RootDir,
-        [Parameter(Mandatory = $true)]
-        [string]$Owner
-    )
-
-    $assignmentsRoot = Get-HarnessConfiguredPath -RootDir $RootDir -Name "assignments_root" -FallbackRelativePath "harness/assignments"
-    $safeOwner = Assert-SafePathToken -Token $Owner -Label "owner"
-    $ownerRoot = Join-Path $assignmentsRoot $safeOwner
-    $dirs = @{
-        Root = $ownerRoot
-        Inbox = Join-Path $ownerRoot "inbox"
-        InProgress = Join-Path $ownerRoot "in_progress"
-        Done = Join-Path $ownerRoot "done"
-    }
-
-    Ensure-HarnessDirectory -Path $dirs.Root
-    Ensure-HarnessDirectory -Path $dirs.Inbox
-    Ensure-HarnessDirectory -Path $dirs.InProgress
-    Ensure-HarnessDirectory -Path $dirs.Done
-    return $dirs
-}
-
-function Get-AssignmentInvokeLockPath {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$RootDir,
-        [Parameter(Mandatory = $true)]
-        [string]$AssignmentId
-    )
-
-    $lockRoot = Get-HarnessLockRoot -RootDir $RootDir
-    return Join-Path $lockRoot ("invoke_" + $AssignmentId)
-}
-
+# Loaded by harness_common.ps1. Stale recovery, retry counts and handoff context.
 function Restore-StaleInProgressAssignments {
     param(
         [Parameter(Mandatory = $true)]

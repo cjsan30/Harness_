@@ -1,4 +1,4 @@
-# Loaded by harness_common.ps1. Project profile access, configured paths/commands and markdown metadata.
+# Loaded by harness_common.ps1. Project profile access and layout normalization, configured paths/commands, markdown metadata and test result records.
 function Get-ProjectObjectProperty {
     param(
         [AllowNull()]
@@ -241,4 +241,100 @@ function Get-FailureSignature {
     )
 
     return (($FailureType + "|" + $FailureModule + "|" + $Task).ToLowerInvariant()).Trim()
+}
+
+function Write-TestResultRecord {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir,
+        [Parameter(Mandatory = $true)]
+        [string]$Suite,
+        [Parameter(Mandatory = $true)]
+        [string]$Status,
+        [Parameter(Mandatory = $true)]
+        [string]$Summary,
+        [hashtable]$Metadata = @{},
+        [string[]]$Artifacts = @()
+    )
+
+    $resultsDir = Get-HarnessConfiguredPath -RootDir $RootDir -Name "test_results" -FallbackRelativePath "harness/reports/test_results"
+    Ensure-HarnessDirectory -Path $resultsDir
+
+    $timestamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
+    $safeSuite = ($Suite -replace "[^A-Za-z0-9_-]", "_")
+    $outputPath = Join-Path $resultsDir ($timestamp + "_" + $safeSuite + ".md")
+
+    $metadataLines = @()
+    if ($null -ne $Metadata) {
+        foreach ($entry in ($Metadata.GetEnumerator() | Sort-Object Name)) {
+            $metadataLines += "- $($entry.Key): $($entry.Value)"
+        }
+    }
+    if ($metadataLines.Count -eq 0) {
+        $metadataLines = @("- none")
+    }
+
+    $artifactLines = @()
+    foreach ($artifact in $Artifacts) {
+        if (-not [string]::IsNullOrWhiteSpace($artifact)) {
+            $artifactLines += "- $(Get-RelativeProjectPath -RootDir $RootDir -AbsolutePath $artifact)"
+        }
+    }
+    if ($artifactLines.Count -eq 0) {
+        $artifactLines = @("- none")
+    }
+
+    $content = @"
+# Test Result
+
+## Meta
+
+- suite: $Suite
+- status: $Status
+- recorded_at: $((Get-Date).ToString("o"))
+
+## Summary
+
+$Summary
+
+## Metadata
+
+$($metadataLines -join [Environment]::NewLine)
+
+## Artifacts
+
+$($artifactLines -join [Environment]::NewLine)
+"@
+
+    Write-Utf8File -Path $outputPath -Content $content
+    return $outputPath
+}
+
+function Set-HarnessProfileLayout {
+    param([string]$RootDir, $Profile)
+    foreach ($field in @('harness', 'git_workflow')) {
+        $section = Get-ProjectObjectProperty $Profile $field
+        if ($null -eq $section) { continue }
+        foreach ($property in $section.PSObject.Properties) {
+            if ($property.Value -is [string] -and $property.Value -match '^harness[/\\]') {
+                $property.Value = Convert-HarnessLayoutPath $RootDir $property.Value
+            }
+        }
+    }
+    $commands = Get-ProjectObjectProperty $Profile 'commands'
+    if ($null -ne $commands -and $null -ne $commands.PSObject.Properties['full_cycle']) {
+        $commands.full_cycle = Convert-HarnessLayoutText $RootDir $commands.full_cycle
+    }
+    $owners = Get-ProjectObjectProperty $Profile 'owners'
+    if ($null -ne $owners) {
+        foreach ($property in $owners.PSObject.Properties) {
+            $owner = $property.Value
+            if ($null -ne $owner.PSObject.Properties['read']) { $owner.read = @($owner.read | ForEach-Object { Convert-HarnessLayoutPath $RootDir $_ } | Select-Object -Unique) }
+            if ($property.Name -eq 'manager-harness') {
+                $owner.validation = Convert-HarnessLayoutText $RootDir $owner.validation
+                if ($owner.work_area -eq 'harness' -and (Get-HarnessEngineRoot $RootDir) -eq [IO.Path]::GetFullPath($RootDir)) { $owner.work_area = 'project-wide' }
+            }
+        }
+    }
+    return $Profile
 }
