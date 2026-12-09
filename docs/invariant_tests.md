@@ -59,6 +59,7 @@ provider가 명시적 실패나 불완전한 응답을 내면 프로세스 종�
 - `test_harness_recovery.ps1` :: `running worker with a vanished process is neither requeued, relaunched nor refunded`
 - `test_harness_recovery.ps1` :: `seed resume never reports pass with unresolved `
 - `test_assignment_evidence.ps1` :: `ambiguous assignment state cannot move to done`
+- `test_seed_dispatch.ps1` :: `unresolved worker prevents accepting a previous pass`
 
 ## I5. 잠금은 lease 객체로만, 경과 시간으로 소유자를 무시하지 않음
 
