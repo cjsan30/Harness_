@@ -65,7 +65,7 @@ build → unit → integration → benchmark smoke 순서로 실행하고 실패
 | --- | --- |
 | [generate_retry_prompt.ps1](../scripts/generate_retry_prompt.ps1) | 최신 실패 결과를 담당자·검증·다음 작업이 포함된 프롬프트로 변환 |
 | [generate_retry_prompt.sh](../scripts/generate_retry_prompt.sh) | 재시도 프롬프트 생성의 POSIX 진입점 |
-| [dispatch_retry_prompt.ps1](../scripts/dispatch_retry_prompt.ps1) | 중복 배정 검사, 재시도 작업 큐·패킷 생성 및 선택적 worker 실행 |
+| [dispatch_retry_prompt.ps1](../scripts/dispatch_retry_prompt.ps1) | 중복 배정 검사, 재시도 작업 큐·패킷 생성 및 선택적 worker 실행. packet의 Git 규칙·지시문·실행 명령(`Format-AssignmentPacketHandoff`)과 worker 실행(`Invoke-AssignmentWorker`)은 seed dispatch와 공유 |
 | [run_retry_handoff.ps1](../scripts/run_retry_handoff.ps1) | 재시도 생성부터 배정·worker 실행까지 연결 |
 
 ## 7. 작업 큐 생명주기
@@ -94,7 +94,7 @@ Markdown seed 계획을 작업으로 분해해 순차 실행합니다. 재시도
 | --- | --- |
 | [dispatch_seed_plan.ps1](../scripts/dispatch_seed_plan.ps1) | 계획 파싱, 배정·재시도·재개, 통과한 작업을 즉시 `dev`로 승격(다음 작업은 `dev`에서 출발), 병합된 작업 worktree·브랜치 정리. 진입점만 두고(옵션 → 실행 정보 객체, 잠금, 작업 반복, 요약·알림) 나머지는 seed 모듈 6개에 있음. 모듈 함수는 실행 설정을 `-Run`으로 명시적으로 받음 |
 | [seed_plan.ps1](../scripts/seed_plan.ps1) | seed 계획 파일 찾기, 작업 블록·절 파싱, 계획 읽기(`Read-SeedPlan`) (`dispatch_seed_plan.ps1`이 불러옴) |
-| [seed_assignment.ps1](../scripts/seed_assignment.ps1) | 계획 작업의 기존 상태(대기·통과·실패) 조회, 작업 상태 기록, 배정 로그, 새 작업 파일·dispatch packet 생성(`New-SeedAssignment`) (`dispatch_seed_plan.ps1`이 불러옴) |
+| [seed_assignment.ps1](../scripts/seed_assignment.ps1) | 계획 작업의 기존 상태(대기·통과·실패) 조회, 작업 상태 기록, 배정 로그, 새 작업 파일·dispatch packet 생성(`New-SeedAssignment`), packet 공통 절(`Format-AssignmentPacketHandoff`, `dispatch_retry_prompt.ps1`도 사용) (`dispatch_seed_plan.ps1`이 불러옴) |
 | [seed_retry.ps1](../scripts/seed_retry.ps1) | worker 실행과 재시도 반복: 실패 분석을 붙인 재배정, provider·환경 재시도, 중단 판단 (`dispatch_seed_plan.ps1`이 불러옴) |
 | [seed_promotion.ps1](../scripts/seed_promotion.ps1) | 통과 작업의 feature 확정·`dev` 병합·정리, main 승인 후보 준비 (`dispatch_seed_plan.ps1`이 불러옴) |
 | [seed_run.ps1](../scripts/seed_run.ps1) | 실행 정보 객체(`New-SeedRunContext`), 계획 작업 1건 처리(기존 통과·실패 처리, 생성·재사용, worker 재시도, 승격, 결과 행), main 승인 후보 마무리 (`dispatch_seed_plan.ps1`이 불러옴) |

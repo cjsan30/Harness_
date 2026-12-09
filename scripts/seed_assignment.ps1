@@ -1,4 +1,4 @@
-# Loaded by dispatch_seed_plan.ps1. Seed assignment lookup in the queue and dispatch log entries.
+# Loaded by dispatch_seed_plan.ps1 (dispatch_retry_prompt.ps1 uses Format-AssignmentPacketHandoff). Seed assignment lookup in the queue and dispatch log entries.
 # Functions that need run settings take -Run, the context built by New-SeedRunContext (seed_run.ps1).
 function Get-ExistingSeedAssignmentState {
     param(
@@ -192,6 +192,46 @@ function Get-NewSeedAssignmentTarget {
     }
 }
 
+# Packet sections every dispatcher shares: the Git rules, the worker instruction and the live invocation command.
+function Format-AssignmentPacketHandoff {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir,
+        [Parameter(Mandatory = $true)]
+        [string]$Owner,
+        [Parameter(Mandatory = $true)]
+        [string]$AssignmentId,
+        [string]$WorkArea,
+        [string]$Validation,
+        [Parameter(Mandatory = $true)]
+        [string]$FeatureBranch,
+        # Dispatcher-specific notes appended to the Git Context section.
+        [string[]]$ExtraGitContextLines = @()
+    )
+
+    $invokeCommand = (Convert-HarnessLayoutText $RootDir "pwsh -NoProfile -File harness/scripts/invoke_assignment_codex.ps1 -Agent $Owner -AssignmentId $AssignmentId")
+    $gitContextLines = @(
+        "- feature_branch: $FeatureBranch"
+        "- rule: live execution must happen on the assignment feature branch, not on main, dev, or test branches"
+        "- worktree_mode: each live assignment runs in its own isolated git worktree under harness/state/worktrees"
+    ) + @($ExtraGitContextLines)
+
+    return @"
+## Git Context
+
+$($gitContextLines -join [Environment]::NewLine)
+
+## Send This To The Subagent
+
+Read the listed docs first. Then claim assignment $AssignmentId, work only in $WorkArea unless interface updates are required, validate with $Validation, and complete assignment $AssignmentId with the correct result.
+
+## Live Codex Invocation
+
+- command: $invokeCommand
+- note: run this from the repository root to hand the assignment to a live Codex worker; the runner will create or reuse an isolated worktree for $FeatureBranch
+"@
+}
+
 # Writes the assignment file, its dispatch packet and the dispatch log entry.
 function New-SeedAssignment {
     param(
@@ -223,7 +263,8 @@ function New-SeedAssignment {
         $notesText = "none"
     }
     $readFirstList = (($handoffContext.Read | ForEach-Object { "- $_" }) -join [Environment]::NewLine)
-    $invokeCommand = (Convert-HarnessLayoutText $Run.RootDir "pwsh -NoProfile -File harness/scripts/invoke_assignment_codex.ps1 -Agent $($definition.Owner) -AssignmentId $assignmentId")
+    $packetHandoff = Format-AssignmentPacketHandoff -RootDir $Run.RootDir -Owner $definition.Owner -AssignmentId $assignmentId -WorkArea $workArea -Validation $validation -FeatureBranch $featureBranch `
+        -ExtraGitContextLines @("- serial_dispatch_note: seed handoff currently dispatches one assignment at a time even though worker execution is isolated")
     $relativeAssignmentFile = Get-RelativeProjectPath -RootDir $Run.RootDir -AbsolutePath $assignmentFile
     $relativePacketFile = Get-RelativeProjectPath -RootDir $Run.RootDir -AbsolutePath $packetFile
 
@@ -306,21 +347,7 @@ $acceptanceText
 
 - validation: $validation
 
-## Git Context
-
-- feature_branch: $featureBranch
-- rule: live execution must happen on the assignment feature branch, not on main, dev, or test branches
-- worktree_mode: each live assignment runs in its own isolated git worktree under harness/state/worktrees
-- serial_dispatch_note: seed handoff currently dispatches one assignment at a time even though worker execution is isolated
-
-## Send This To The Subagent
-
-Read the listed docs first. Then claim assignment $assignmentId, work only in $workArea unless interface updates are required, validate with $validation, and complete assignment $assignmentId with the correct result.
-
-## Live Codex Invocation
-
-- command: $invokeCommand
-- note: run this from the repository root to hand the assignment to a live Codex worker; the runner will create or reuse an isolated worktree for $featureBranch
+$packetHandoff
 "@
     Write-Utf8File -Path $packetFile -Content $packetBody
     if (-not (Test-Path -LiteralPath $packetFile)) {

@@ -1,4 +1,4 @@
-# Loaded by dispatch_seed_plan.ps1. Worker launch and the retry loop: requeue with failure analysis, provider and environment retries, stop decisions.
+# Loaded by dispatch_seed_plan.ps1 (dispatch_retry_prompt.ps1 uses Invoke-AssignmentWorker). Worker launch and the retry loop: requeue with failure analysis, provider and environment retries, stop decisions.
 # Functions that need run settings take -Run, the context built by New-SeedRunContext (seed_run.ps1).
 function Invoke-AssignmentWorker {
     param(
