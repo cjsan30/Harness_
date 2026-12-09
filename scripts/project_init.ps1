@@ -467,3 +467,26 @@ function Write-SeedFileIfMissing {
     Write-Utf8File -Path $Path -Content $Content
     Write-Output "wrote seed: $(Get-RelativeProjectPath -RootDir $rootDir -AbsolutePath $Path)"
 }
+
+# Init only writes files. Live work needs a first commit, which stays a separate,
+# approved step, so point to it while the repository has no commit yet.
+function Get-InitNextStepLines {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$RootDir
+    )
+
+    $head = Invoke-HarnessProcess -Executable "git" -Arguments @("rev-parse", "--verify", "--quiet", "HEAD") -WorkingDirectory $RootDir -AllowFailure
+    # A missing HEAD is the expected answer here, not a failure of the calling script.
+    $global:LASTEXITCODE = 0
+    if ($head.Success) {
+        return @()
+    }
+
+    $enginePrefix = if ((Get-HarnessEngineRoot $RootDir) -eq [IO.Path]::GetFullPath($RootDir)) { "" } else { "harness/" }
+    return @(
+        "next step: no Git commit exists yet; create the first commit before live work",
+        "- check: pwsh -NoProfile -File ${enginePrefix}scripts/bootstrap_initial_commit.ps1 -DryRun",
+        "- commit: pwsh -NoProfile -File ${enginePrefix}scripts/bootstrap_initial_commit.ps1 -Commit -RequestApproval"
+    )
+}

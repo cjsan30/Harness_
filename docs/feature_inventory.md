@@ -28,7 +28,7 @@ Windows/POSIX 경로 변환, PowerShell 탐색, WSL의 native pwsh 요구, XDG �
 
 ## 3. 요구사항 접수 및 시작
 
-Intake 템플릿, 누락·모호성 질문, 외부 환경 준비와 Git baseline 검사, 질문 보류 정책, 명령 override, seed 계획 생성 및 dry-run 연결을 제공합니다.
+Intake 템플릿, 누락·모호성 질문, 외부 환경 준비와 Git baseline 검사, 질문 보류 정책, 명령 override, seed 계획 생성 및 dry-run 연결을 제공합니다. 진입점은 `harness init -IntakeFile`(검토만은 `-ReviewOnly`, 양식은 `-CreateTemplate`)이고 아래 스크립트는 같은 옵션으로 직접 부를 수도 있습니다. init은 파일만 쓰며, 커밋이 없으면 끝에 첫 커밋 명령을 안내합니다.
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -231,7 +231,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 | [test_harness.ps1](../scripts/test_harness.ps1) | PowerShell 구문·JSON 검사와 안전성 테스트의 공통 진입점 |
 | [test_harness_safety.ps1](../scripts/test_harness_safety.ps1) | 격리 Git 저장소, fake GitHub CLI, 별도 프로세스로 승인·민감정보·잠금·원자적 저장 검증 |
 | [test_project_adapter.ps1](../scripts/test_project_adapter.ps1) | Java 프리셋 wrapper 명령·표준 경로, worker 문서 목록, 기존 ignore 파일 병합, 문서 템플릿 치환, preflight 자리표시자 경고, bootstrap 템플릿 후보 |
-| [test_project_init.ps1](../scripts/test_project_init.ps1) | 프로젝트 초기화 회귀: intake 양식 생성, 미작성 intake 차단, 작성된 intake 검토·첫 커밋 안내, intake 시작 전체 흐름(프로필·문서·env manifest·seed plan), seed 없는 시작 중단, 언어 프리셋 10종, Maven wrapper, 프리셋 목록 |
+| [test_project_init.ps1](../scripts/test_project_init.ps1) | 프로젝트 초기화 회귀: intake 양식 생성, 미작성 intake 차단, 작성된 intake 검토·첫 커밋 안내, intake 시작 전체 흐름(프로필·문서·env manifest·seed plan), seed 없는 시작 중단, 언어 프리셋 10종, Maven wrapper, 프리셋 목록, 커밋 없을 때만 첫 커밋 안내, `harness init -IntakeFile`(검토만·시작) |
 | [test_git_workflow_policy.ps1](../scripts/test_git_workflow_policy.ps1) | 브랜치 이름 기본값, 자체 정책 적용 범위, gate 명령 fail-closed, 커밋 규칙, 병합된 브랜치 원격 삭제·승인된 미병합 브랜치 삭제, fake gh로 dev 보호 ruleset 생성·main 보호 유지 검증 |
 | [test_lock_child.ps1](../scripts/test_lock_child.ps1) | 강제 종료·동시 잠금 테스트 전용 자식 프로세스 |
 | [intake_document.ps1](../scripts/intake_document.ps1) | intake 문서 공통 읽기(구역·블록 해석, 빈 값 판정)와 민감정보 구역에서 변수 이름만 전달하고 다른 구역의 흔한 credential 패턴 차단 (start_from_intake·review_project_intake·generate_env_manifest가 불러옴) |
@@ -288,7 +288,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 | 구현 파일 | 역할 |
 | --- | --- |
-| [harness.ps1](../scripts/harness.ps1) | init/doctor/run/status/resume/usage/test/help 진입점, JSON 응답과 종료 코드 |
+| [harness.ps1](../scripts/harness.ps1) | init/doctor/run/status/resume/usage/test/help 진입점, JSON 응답과 종료 코드. init은 adapter 옵션 또는 `-IntakeFile` 중 한 방식 |
 | [harness_cli.ps1](../scripts/harness_cli.ps1) | 허용 옵션 해석, 경로·호출 계획, 인수를 데이터로 전달하는 하위 실행 |
 | [test_harness_cli.ps1](../scripts/test_harness_cli.ps1) | 유닛·통합·보안 범주의 두 배치 CLI 회귀 |
 

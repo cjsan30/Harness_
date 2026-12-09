@@ -151,14 +151,16 @@ A repository is not fully ported until at least preflight and one full cycle pas
 If you want the user to fill one file and let the harness start from it, create the intake template from the target repository root:
 
 ```powershell
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -CreateTemplate
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -CreateTemplate
 ```
 
 Fill `docs/project_intake.md`, then run:
 
 ```powershell
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
 ```
+
+`harness init -IntakeFile` runs `start_from_intake.ps1`; the script can still be called directly with the same options. Init writes files only, so create the first commit afterward with `bootstrap_initial_commit.ps1`.
 
 The intake flow first reviews the filled intake. By default it stops when requirements are missing, ambiguous, likely to need external access, or likely to cause avoidable worker retries. The review writes `docs/project_intake_questions.md` and `harness/reports/intake_review_report.md`; update the intake with answers, then rerun. To start anyway and let workers ask later, pass `-AllowDeferredClarifications` or set `clarification_mode: defer_allowed` in the intake.
 

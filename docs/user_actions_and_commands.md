@@ -218,11 +218,13 @@ Use status and resume reports to decide the next command:
 ### Intake
 
 ```powershell
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -CreateTemplate
-pwsh -NoProfile -File harness/scripts/review_project_intake.ps1 -IntakeFile docs/project_intake.md -RequireSeedPlan
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
-pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -CreateTemplate
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -ReviewOnly
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun
+pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications
 ```
+
+`start_from_intake.ps1` and `review_project_intake.ps1` remain available with the same options. Init writes files only; while the repository has no commit it ends by pointing to `bootstrap_initial_commit.ps1`.
 
 ### Environment Manifest
 

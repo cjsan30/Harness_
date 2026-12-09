@@ -98,15 +98,15 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
 - portable GitHub policy smoke
   - `sh harness/scripts/run_github_policy_smoke.sh`
 - create project intake template
-  - `pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -CreateTemplate`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -CreateTemplate`
 - review project intake
-  - `pwsh -NoProfile -File harness/scripts/review_project_intake.ps1 -IntakeFile docs/project_intake.md -RequireSeedPlan`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -ReviewOnly`
 - generate env manifest from intake
   - `pwsh -NoProfile -File harness/scripts/generate_env_manifest.ps1 -IntakeFile docs/project_intake.md`
 - start from filled project intake
-  - `pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun`
 - start while deferring clarification questions
-  - `pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications`
+  - `pwsh -NoProfile -File harness/scripts/harness.ps1 init -IntakeFile docs/project_intake.md -Force -RunPreflight -RunSeedDryRun -AllowDeferredClarifications`
 - build
   - `make`
 - unit
@@ -228,7 +228,8 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
 - build/test and owner validation defaults come from `harness/project/configs/project_profile.json`.
 - new-project defaults can be generated from `init_project_adapter.ps1 -Language <language> -Framework <framework>`.
 - requirements-only setup can use `init_project_adapter.ps1 -RequirementsFile <brief.md> -Interactive` to infer or ask for the target environment.
-- one-file setup can use `start_from_intake.ps1` after filling `docs/project_intake.md`; it runs intake review first unless `-SkipIntakeReview` is passed.
+- one-file setup can use `harness.ps1 init -IntakeFile docs/project_intake.md` (or `start_from_intake.ps1`) after filling the intake; it runs intake review first unless `start_from_intake.ps1 -SkipIntakeReview` is used.
+- init writes files only; the first commit stays a separate step through `bootstrap_initial_commit.ps1`.
 - intake startup generates `docs/env_manifest.md`, `.env.example`, and `harness/reports/sensitive_followups.md` from safe intake sections.
 - real private token, password, and API key values stay outside Git; the harness records names and local/mock setup only.
 - failure classification patterns also come from `harness/project/configs/project_profile.json`.

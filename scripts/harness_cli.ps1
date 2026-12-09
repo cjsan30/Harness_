@@ -4,7 +4,7 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
     if($Tokens.Count -gt 0){$command=([string]$Tokens[0]).ToLowerInvariant();$offset=1}
     if($command -in @('-h','--help','-help')){$command='help'}
     $schemas=@{
-        help=@();init=@('ProjectName','Requirements','RequirementsFile','Language','Runtime','Framework','Ide','ApplicationType','Force','ListPresets')
+        help=@();init=@('ProjectName','Requirements','RequirementsFile','Language','Runtime','Framework','Ide','ApplicationType','Force','ListPresets','RunPreflight','IntakeFile','CreateTemplate','ReviewOnly','RunSeedDryRun','SkipSeedPlan','AllowDeferredClarifications')
         doctor=@();status=@();usage=@();test=@('SyntaxOnly')
         attempts=@('AssignmentId','Grant','Reason');env=@('Repair')
         notify=@('Telegram','Discord','OnStop','OnBudget','OnCompletion','QuietHours','QuietStart','QuietEnd','ReminderMinutes','ReminderCount','WaitHours','Test','Check')
@@ -13,7 +13,7 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
         resume=@('PlanFile','StaleAfterSeconds','Execute','Model','MaxWorkerAttempts','DryRun','PreflightOnly','Ephemeral','StopOnWorkerFailure','SkipAutoAdvanceGit')
     }
     if(-not $schemas.ContainsKey($command)){throw 'unknown command; use help'}
-    $switches=@('Test','Check','Repair','Json','Preview','Force','ListPresets','SyntaxOnly','Execute','DryRun','PreflightOnly','Ephemeral','StopOnWorkerFailure','SkipAutoAdvanceGit','NoOpen','Snapshot')
+    $switches=@('Test','Check','Repair','Json','Preview','Force','ListPresets','RunPreflight','CreateTemplate','ReviewOnly','RunSeedDryRun','SkipSeedPlan','AllowDeferredClarifications','SyntaxOnly','Execute','DryRun','PreflightOnly','Ephemeral','StopOnWorkerFailure','SkipAutoAdvanceGit','NoOpen','Snapshot')
     $allowed=@('Root','Json','Preview')+$schemas[$command];$options=@{}
     for($i=$offset;$i -lt $Tokens.Count;$i++){
         $token=[string]$Tokens[$i]
@@ -53,6 +53,20 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
             if($options.ContainsKey($key)){$value=0;if(-not [int]::TryParse($options[$key],[ref]$value)){throw "option must be an integer: $key"};$options[$key]=$value}
         }
     }
+    if($command -eq 'init'){
+        # Two init modes: adapter options describe the project directly; an intake
+        # file describes it in one document, so the two sets cannot be mixed.
+        $intakeMode=($options.ContainsKey('IntakeFile') -or $options.CreateTemplate)
+        $adapterOnly=@('ProjectName','Requirements','RequirementsFile','Language','Runtime','Framework','Ide','ApplicationType','ListPresets'|Where-Object{$options.ContainsKey($_)})
+        $intakeOnly=@('ReviewOnly','RunSeedDryRun','SkipSeedPlan','AllowDeferredClarifications'|Where-Object{$options.ContainsKey($_)})
+        if($intakeMode -and $adapterOnly.Count){throw "init -IntakeFile takes project details from the intake file; remove: $($adapterOnly -join ', ')"}
+        if(-not $intakeMode -and $intakeOnly.Count){throw "option requires -IntakeFile: $($intakeOnly -join ', ')"}
+        if($options.ReviewOnly){
+            if(-not $options.ContainsKey('IntakeFile')){throw '-ReviewOnly requires -IntakeFile'}
+            $initOnly=@('Force','RunPreflight','RunSeedDryRun','CreateTemplate'|Where-Object{$options.ContainsKey($_)})
+            if($initOnly.Count){throw "-ReviewOnly only checks the intake; remove: $($initOnly -join ', ')"}
+        }
+    }
     if($command -in @('run','resume') -and -not $options.ContainsKey('PlanFile')){throw 'run/resume requires -PlanFile; implicit latest-plan selection is not supported'}
     if($options.DryRun -and $options.PreflightOnly){throw 'choose either -DryRun or -PreflightOnly'}
     if($command -eq 'dashboard'){
@@ -83,10 +97,23 @@ function Get-HarnessCliPlan($Request,[string]$ScriptDirectory) {
     $name=$scripts[$Request.Command]
     if($Request.Command -eq 'resume' -and $options.Execute){$name='run_seed_handoff.ps1'}
     if($Request.Command -eq 'dashboard' -and $options.Snapshot){$name='get_harness_dashboard.ps1'}
+    if($Request.Command -eq 'init' -and ($options.ContainsKey('IntakeFile') -or $options.CreateTemplate)){
+        $name=if($options.ReviewOnly){'review_project_intake.ps1'}else{'start_from_intake.ps1'}
+    }
     $path=Join-Path $engine ('scripts/'+$name)
     if(-not (Test-Path -LiteralPath $path -PathType Leaf)){throw 'target does not contain the required Harness command'}
     $parameters=@{}
-    foreach($key in $options.Keys){if($key -notin @('Root','Json','Preview','Execute','Snapshot')){$parameters[$key]=$options[$key]}}
+    foreach($key in $options.Keys){if($key -notin @('Root','Json','Preview','Execute','Snapshot','ReviewOnly')){$parameters[$key]=$options[$key]}}
+    if($options.ContainsKey('IntakeFile')){
+        # The intake scripts resolve the path themselves and record it in generated
+        # files, so pass a checked root-relative path rather than an absolute one.
+        $resolved=Resolve-ProjectPath $root $parameters.IntakeFile 'cli.IntakeFile'
+        if(-not $options.CreateTemplate -and -not (Test-Path -LiteralPath $resolved -PathType Leaf)){throw 'input file does not exist: IntakeFile'}
+        $parameters.IntakeFile=Get-RelativeProjectPath $root $resolved
+    }
+    if($options.ReviewOnly){
+        if($parameters.ContainsKey('SkipSeedPlan')){$parameters.Remove('SkipSeedPlan')}else{$parameters.RequireSeedPlan=$true}
+    }
     foreach($key in @('PlanFile','RequirementsFile')){
         if($parameters.ContainsKey($key)){
             $resolved=Resolve-ProjectPath $root $parameters[$key] ('cli.'+$key)
@@ -133,7 +160,11 @@ Harness CLI: pwsh -NoProfile -File scripts/harness.ps1 <command> [options]
 Nested layout: use harness/scripts/harness.ps1 from the target repository.
 
   init     Initialize adapter: -ProjectName -Requirements/-RequirementsFile
-           -Language -Runtime -Framework -Ide -ApplicationType -Force -ListPresets
+           -Language -Runtime -Framework -Ide -ApplicationType -Force -ListPresets -RunPreflight
+           From an intake document instead: -IntakeFile docs/project_intake.md
+           [-Force -RunPreflight -RunSeedDryRun -SkipSeedPlan -AllowDeferredClarifications]
+           -CreateTemplate writes the intake form; -ReviewOnly only checks a filled intake
+           Init writes files only; the first commit stays a separate step (bootstrap_initial_commit.ps1)
   doctor   Run existing preflight; writes a diagnostic report, installs no hooks
   run      Run seed handoff (live by default): -PlanFile <file>
   resume   Report seed recovery state: -PlanFile <file>; -Execute runs recovery

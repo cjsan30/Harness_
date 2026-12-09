@@ -12,6 +12,7 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "harness_common.ps1")
 . (Join-Path $PSScriptRoot "intake_document.ps1")
+. (Join-Path $PSScriptRoot "project_init.ps1")
 
 $rootDir = Get-HarnessRoot -ScriptDirectory $PSScriptRoot
 $templatePath = Resolve-HarnessEnginePath -RootDir $rootDir -ProjectPath "harness/docs/project_intake.template.md" -Label "project intake template"
@@ -138,7 +139,8 @@ if ([string]::IsNullOrWhiteSpace($requirements)) {
 $initScript = Join-Path $PSScriptRoot "init_project_adapter.ps1"
 $initArgs = @(
     "-ProjectName", $projectName,
-    "-Requirements", $requirements
+    "-Requirements", $requirements,
+    "-SkipNextSteps"
 )
 if (-not (Test-IntakeScalarUnset -Value $language)) {
     $initArgs += @("-Language", $language)
@@ -357,3 +359,4 @@ if ($RunSeedDryRun -and -not [string]::IsNullOrWhiteSpace($seedPlanPath)) {
 
 Invoke-HarnessPowerShellFile -FilePath (Join-Path $PSScriptRoot "get_harness_status.ps1") -Arguments @("-Quiet") -AllowFailure | Out-Null
 Write-Output "intake_start: complete"
+Get-InitNextStepLines -RootDir $rootDir | ForEach-Object { Write-Output $_ }

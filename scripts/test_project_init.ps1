@@ -182,6 +182,8 @@ try {
         Assert-True ($r.Output -match 'generated profile docs: ') 'profile docs were not regenerated'
         $plan = Read-FixtureText $filled 'harness/reports/seed_plans/init-fixture-plan.md'
         Assert-True ($plan.Contains('- owner: backend_owner') -and $plan.Contains('- title: Add the health endpoint') -and $plan.Contains('- dispatch_mode: serial')) "seed plan: $plan"
+        $hints = @([regex]::Matches($r.Output, 'next step: no Git commit exists yet')).Count
+        Assert-True ($hints -eq 1 -and $r.Output.IndexOf('next step:') -gt $r.Output.IndexOf('intake_start: complete')) "first commit hint should appear once at the end: $($r.Output)"
     }
 
     $noSeed = New-InitFixture 'intake without seed'
@@ -230,6 +232,25 @@ try {
         Assert-True $r.Success $r.Output
         $maven = $(if ($isWindowsHost) { '.\mvnw.cmd' } else { './mvnw' })
         Assert-True ((Read-FixtureProfile $presets).commands.build -eq "$maven package -DskipTests") 'maven wrapper not used'
+    }
+    Test-Case 'adapter init points to the first commit only while none exists' {
+        $r = Invoke-FixtureScript $presets 'init_project_adapter.ps1' @('-ProjectName', 'preset-fixture', '-Language', 'go', '-Force')
+        Assert-True ($r.Success -and $r.Output.Contains('next step: no Git commit exists yet') -and $r.Output.Contains('harness/scripts/bootstrap_initial_commit.ps1 -DryRun')) $r.Output
+        $committed = New-InitFixture 'committed'
+        Invoke-HarnessProcess git @('-C', $committed, '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'baseline') | Out-Null
+        $r = Invoke-FixtureScript $committed 'init_project_adapter.ps1' @('-ProjectName', 'committed-fixture', '-Language', 'go', '-Force')
+        Assert-True ($r.Success -and -not $r.Output.Contains('next step:')) $r.Output
+    }
+    Test-Case 'harness init runs the intake review and the intake start' {
+        $cli = New-InitFixture 'cli intake'
+        Write-Utf8File (Join-Path $cli 'docs/project_intake.md') (New-FilledIntake)
+        $review = Invoke-FixtureScript $cli 'harness.ps1' @('init', '-Root', $cli, '-IntakeFile', 'docs/project_intake.md', '-ReviewOnly')
+        Assert-True ($review.Success -and $review.Output.Contains('intake review status: pass')) $review.Output
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $cli 'harness/project/configs/project_profile.json'))) 'review initialized a profile'
+        $start = Invoke-FixtureScript $cli 'harness.ps1' @('init', '-Root', $cli, '-IntakeFile', 'docs/project_intake.md', '-Force')
+        Assert-True ($start.Success -and $start.Output.Contains('intake_start: complete')) $start.Output
+        Assert-True ((Read-FixtureProfile $cli).project.name -eq 'init-fixture') 'CLI intake start did not initialize the profile'
+        Assert-True ((Read-FixtureText $cli 'harness/reports/seed_plans/init-fixture-plan.md').Contains('seed plan generated from docs/project_intake.md')) 'seed plan records a changed intake path'
     }
     Test-Case 'the preset list names every supported language' {
         $r = Invoke-FixtureScript $presets 'init_project_adapter.ps1' @('-ListPresets')

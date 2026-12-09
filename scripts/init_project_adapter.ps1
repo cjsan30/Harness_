@@ -10,7 +10,9 @@ param(
     [switch]$Interactive,
     [switch]$ListPresets,
     [switch]$Force,
-    [switch]$RunPreflight
+    [switch]$RunPreflight,
+    # start_from_intake prints the next steps once, after its own work.
+    [switch]$SkipNextSteps
 )
 
 $ErrorActionPreference = "Stop"
@@ -443,4 +445,8 @@ if ($RunPreflight) {
     if (-not $preflightResult.Success) {
         throw "preflight failed"
     }
+}
+
+if (-not $SkipNextSteps) {
+    Get-InitNextStepLines -RootDir $rootDir | ForEach-Object { Write-Output $_ }
 }
