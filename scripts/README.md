@@ -47,9 +47,9 @@ Preferred PowerShell entry points:
 - `generate_env_manifest.ps1`
 - `generate_profile_docs.ps1`
 - `generate_retry_prompt.ps1`
-- `dispatch_retry_prompt.ps1`
+- `dispatch_retry_prompt.ps1` (loads `seed_assignment.ps1`, `seed_retry.ps1` for the shared packet sections and worker launch)
 - `run_retry_handoff.ps1`
-- `dispatch_seed_plan.ps1`
+- `dispatch_seed_plan.ps1` (loads `seed_plan.ps1`, `seed_assignment.ps1`, `seed_retry.ps1`, `seed_promotion.ps1`, `seed_run.ps1`, `seed_report.ps1`)
 - `run_seed_handoff.ps1`
 - `get_seed_handoff_resume.ps1`
 - `send_harness_notification.ps1`

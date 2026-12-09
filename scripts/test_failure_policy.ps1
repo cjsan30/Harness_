@@ -237,17 +237,17 @@ Case security 'failure memo stays under its cap and masks secrets in notes' {
 }
 
 # Dispatcher decisions: the production retry loop is loaded without running dispatch.
-$dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'dispatch_seed_plan.ps1'),[ref]$null,[ref]$null)
+$dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'seed_retry.ps1'),[ref]$null,[ref]$null)
 foreach($name in @('Get-LatestAttemptFailure','New-WorkerOutcome','Invoke-AssignmentWorkerWithRetry')){
     $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
-$DryRun=$false;$PreflightOnly=$false;$ProviderRetryDelaySeconds=0;$providerRetryLimit=2
+# Seed functions read run settings from the context that New-SeedRunContext builds in production.
 $script:scenario=$null;$script:launches=0;$script:requeues=0
 $script:lifecycleFile=$null
-function Get-AssignmentLifecycleRecord($Owner,$AssignmentId){if($script:lifecycleFile){return [pscustomobject]@{State='done';Result='fail';File=$script:lifecycleFile}};return [pscustomobject]@{State='done';Result=$script:lastResult}}
-function Requeue-FailedAssignment($Owner,$AssignmentId,$NextAttempt,$FailureContext){$script:requeues++}
-function Invoke-AssignmentWorker($Owner,$CurrentAssignmentId){
+function Get-AssignmentLifecycleRecord($Run,$Owner,$AssignmentId){if($script:lifecycleFile){return [pscustomobject]@{State='done';Result='fail';File=$script:lifecycleFile}};return [pscustomobject]@{State='done';Result=$script:lastResult}}
+function Requeue-FailedAssignment($Run,$Owner,$AssignmentId,$NextAttempt,$FailureContext){$script:requeues++}
+function Invoke-AssignmentWorker($Run,$Owner,$CurrentAssignmentId){
     $step=$script:scenario[$script:launches];$script:launches++
     if($step -eq 'budget'){$script:lastResult='pending';return [pscustomobject]@{Success=$false;ExitCode=1;Output='execution budget reached: max_invocations (12 of 12 invocations used)'}}
     if($step -eq 'pass'){$script:lastResult='pass';return [pscustomobject]@{Success=$true;ExitCode=0;Output='ok'}}
@@ -266,8 +266,9 @@ function Invoke-AssignmentWorker($Owner,$CurrentAssignmentId){
     return [pscustomobject]@{Success=$false;ExitCode=1;Output='worker failed'}
 }
 function Run-Scenario([string[]]$Steps,[int]$MaxAttempts=3){
-    $script:rootDir=Fixture;$script:scenario=$Steps;$script:launches=0;$script:requeues=0;$script:MaxWorkerAttempts=$MaxAttempts
-    return Invoke-AssignmentWorkerWithRetry -Owner 'tester' -AssignmentId 'task'
+    $script:rootDir=Fixture;$script:scenario=$Steps;$script:launches=0;$script:requeues=0
+    $script:Run=[pscustomobject]@{RootDir=$script:rootDir;DryRun=$false;PreflightOnly=$false;Ephemeral=$false;Model='';ProviderRetryDelaySeconds=0;ProviderRetryLimit=2;EnvironmentRepairLimit=2;MaxWorkerAttempts=$MaxAttempts;AgentRunsDir=(Join-Path $script:rootDir 'harness/reports/agent_runs');AssignmentLog=(Join-Path $script:rootDir 'harness/reports/assignment_log.md');DispatchPackets=(Join-Path $script:rootDir 'harness/reports/dispatch_packets')}
+    return Invoke-AssignmentWorkerWithRetry -Run $script:Run -Owner 'tester' -AssignmentId 'task'
 }
 Case integration 'budget refusal stops the plan with the limit instead of a requeue error (F-20)' {
     $o=Run-Scenario @('budget')
@@ -303,6 +304,7 @@ foreach($name in @('Remove-PreviousFailureSection','Requeue-FailedAssignment')){
 Case integration 'requeue replaces the previous failure section with the indented memo' {
     $script:rootDir=Fixture
     $script:dispatchPackets=Join-Path $rootDir 'harness/reports/dispatch_packets';$script:assignmentLog=Join-Path $rootDir 'harness/reports/assignment_log.md'
+    $requeueRun=[pscustomobject]@{RootDir=$rootDir;DispatchPackets=$dispatchPackets;AssignmentLog=$assignmentLog}
     Ensure-HarnessDirectory $dispatchPackets
     $packet=Join-Path $dispatchPackets 'task.md';Write-Utf8File $packet "# Dispatch Packet`n`n## Task`n`nDo it.`n"
     $dirs=Get-AssignmentDirectories $rootDir 'tester'
@@ -315,7 +317,7 @@ Case integration 'requeue replaces the previous failure section with the indente
         if(Test-Path -LiteralPath $inbox){Remove-Item -LiteralPath $inbox}
         Write-Utf8File (Join-Path $dirs.Done 'task__fail.md') $content
         $script:lifecycleFile=Join-Path $dirs.Done 'task__fail.md'
-        $null=Requeue-FailedAssignment -Owner 'tester' -AssignmentId 'task' -NextAttempt $round -FailureContext ('raw worker output '+$round)
+        $null=Requeue-FailedAssignment -Run $requeueRun -Owner 'tester' -AssignmentId 'task' -NextAttempt $round -FailureContext ('raw worker output '+$round)
     }
     $packetText=[IO.File]::ReadAllText($packet);$assignment=[IO.File]::ReadAllText((Join-Path $dirs.Inbox 'task.md'))
     foreach($text in @($packetText,$assignment)){
