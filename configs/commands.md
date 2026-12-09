@@ -97,10 +97,6 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
   - `sh harness/scripts/run_pr_control_smoke.sh`
 - portable GitHub policy smoke
   - `sh harness/scripts/run_github_policy_smoke.sh`
-- portable platform engineering smoke
-  - `sh harness/scripts/run_platform_engineering_smoke.sh`
-- portable security and quality smoke
-  - `sh harness/scripts/run_security_quality_smoke.sh`
 - create project intake template
   - `pwsh -NoProfile -File harness/scripts/start_from_intake.ps1 -CreateTemplate`
 - review project intake
@@ -135,34 +131,8 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
   - `pwsh -NoProfile -File harness/scripts/bootstrap_initial_commit.ps1 -DryRun`
 - bootstrap initial commit
   - `pwsh -NoProfile -File harness/scripts/bootstrap_initial_commit.ps1 -Commit -RequestApproval`
-- install reproducible dev environment
-  - `pwsh -NoProfile -File harness/scripts/install_dev_environment.ps1 -Force`
-- audit reproducible dev environment
-  - `pwsh -NoProfile -File harness/scripts/audit_dev_environment.ps1`
-- install service contract
-  - `pwsh -NoProfile -File harness/scripts/install_service_contract.ps1 -Preset postgres-redis -Force`
-- audit service contract
-  - `pwsh -NoProfile -File harness/scripts/audit_service_contract.ps1`
-- start service contract
-  - `pwsh -NoProfile -File harness/scripts/run_service_contract.ps1 -Action up`
-- stop service contract
-  - `pwsh -NoProfile -File harness/scripts/run_service_contract.ps1 -Action down`
 - audit CI matrix and cache
   - `pwsh -NoProfile -File harness/scripts/audit_ci_matrix.ps1`
-- install release provenance workflow
-  - `pwsh -NoProfile -File harness/scripts/install_release_provenance_workflow.ps1 -Force`
-- audit release provenance workflow
-  - `pwsh -NoProfile -File harness/scripts/audit_release_provenance.ps1`
-- install security baseline
-  - `pwsh -NoProfile -File harness/scripts/install_security_baseline.ps1 -Force`
-- audit security baseline
-  - `pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1`
-- audit GitHub security settings
-  - `pwsh -NoProfile -File harness/scripts/audit_security_baseline.ps1 -CheckGitHubSecuritySettings`
-- install pre-commit baseline
-  - `pwsh -NoProfile -File harness/scripts/install_precommit_baseline.ps1 -Force`
-- audit pre-commit baseline
-  - `pwsh -NoProfile -File harness/scripts/audit_precommit_baseline.ps1`
 - harness status snapshot
   - `pwsh -NoProfile -File harness/scripts/get_harness_status.ps1`
 - telegram notification dry run
@@ -276,8 +246,7 @@ worker exit requirements and snapshot scope. In a standalone target omit `harnes
 - Git gates reject no-op or failure-masking validation commands such as `true`, `exit 0`, or `|| true`.
 - Hybrid PR control uses GitHub CLI `gh`; authenticate once with `gh auth login` or set `HARNESS_GH_PATH` when `gh` is not on `PATH`.
 - GitHub server policy control uses repository rulesets through `gh api`; the authenticated account must have repository administration permission.
-- Dev environment, service contract, CI matrix/cache, and release provenance setup are generated from `harness/project/configs/project_profile.json`.
-- Security baseline and pre-commit setup are generated from `harness/project/configs/project_profile.json`.
+- The CI matrix/cache workflow is generated from `harness/project/configs/project_profile.json`.
 # Execution usage (2026-10-15)
 
 - Standalone: `pwsh -NoProfile -File scripts/get_execution_usage.ps1 [-Json]`

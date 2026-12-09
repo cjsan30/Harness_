@@ -148,55 +148,16 @@ main 대상 ruleset 생성·갱신·감사, 삭제/강제 push 제한, PR·승�
 | [install_github_ruleset.ps1](../scripts/install_github_ruleset.ps1) | GitHub API를 통한 ruleset 설치/갱신 (`-Branch`, `-ProtectionOnly`) |
 | [audit_github_policy.ps1](../scripts/audit_github_policy.ps1) | 저장소 ruleset과 요구 정책의 일치 여부 검사 (`-Branch`, `-ProtectionOnly`) |
 
-## 14. 개발 환경 생성
+## 14. CI 생성 및 검사
 
-프로필의 언어·런타임에 따른 devcontainer, toolchain manifest, 편집기 확장과 선택적 mise 설정을 생성하고 필수 내용을 검사합니다.
-
-| 구현 파일 | 역할 |
-| --- | --- |
-| [install_dev_environment.ps1](../scripts/install_dev_environment.ps1) | 개발 환경 구성 파일 생성 |
-| [audit_dev_environment.ps1](../scripts/audit_dev_environment.ps1) | 개발 환경 구성 파일의 정합성 검사 |
-
-## 15. 서비스 의존성
-
-서비스 계약과 Docker Compose 구성을 생성하고 실행합니다. postgres/redis 조합 프리셋, 환경 변수 이름, healthcheck·준비 조건과 status/up/down·DryRun이 있습니다.
-
-| 구현 파일 | 역할 |
-| --- | --- |
-| [install_service_contract.ps1](../scripts/install_service_contract.ps1) | 서비스 계약·Compose·설명 문서 생성 |
-| [audit_service_contract.ps1](../scripts/audit_service_contract.ps1) | 계약 및 Compose 구성 검사 |
-| [run_service_contract.ps1](../scripts/run_service_contract.ps1) | Docker Compose 상태 조회·시작·중지 또는 실행 명령 미리보기 |
-
-## 16. CI 생성 및 검사
-
-프로필 기반 GitHub Actions workflow, 런타임 설정, matrix·cache, 서비스 시작/정리, Harness CI 집계 check를 생성합니다. 기본 matrix는 Ubuntu 기반이며 플랫폼 전체 검증을 뜻하지 않습니다.
+프로필 기반 GitHub Actions workflow, 런타임 설정, matrix·cache, Harness CI 집계 check를 생성합니다. 기본 matrix는 Ubuntu 기반이며 플랫폼 전체 검증을 뜻하지 않습니다.
 
 | 구현 파일 | 역할 |
 | --- | --- |
 | [install_github_actions_workflow.ps1](../scripts/install_github_actions_workflow.ps1) | Harness CI workflow 생성 |
-| [audit_ci_matrix.ps1](../scripts/audit_ci_matrix.ps1) | workflow의 matrix/cache/집계/service 단계 필수 표시 검사 |
+| [audit_ci_matrix.ps1](../scripts/audit_ci_matrix.ps1) | workflow의 matrix/cache/집계 단계 필수 표시 검사 |
 
-## 17. 릴리스 증거
-
-release 명령, 산출물 수집·업로드, artifact attestation workflow를 생성합니다. 검사는 실제 배포나 attestation 성공을 보증하지 않습니다.
-
-| 구현 파일 | 역할 |
-| --- | --- |
-| [install_release_provenance_workflow.ps1](../scripts/install_release_provenance_workflow.ps1) | 릴리스 산출물·출처 증명 workflow 생성 |
-| [audit_release_provenance.ps1](../scripts/audit_release_provenance.ps1) | 권한·업로드·attestation·산출물 경로 등 필수 표시 검사 |
-
-## 18. 보안 및 가벼운 품질 검사
-
-언어별 Dependabot, 지원 언어의 CodeQL, OpenSSF Scorecard, 선택적 GitHub 보안 설정 감사와 pre-commit 구성을 제공합니다. pre-commit에는 공백/줄 끝/JSON/YAML/대용량 파일/개인키/줄바꿈 검사와 언어별 local hook이 포함됩니다.
-
-| 구현 파일 | 역할 |
-| --- | --- |
-| [install_security_baseline.ps1](../scripts/install_security_baseline.ps1) | Dependabot/CodeQL/Scorecard 및 baseline 설명 생성 |
-| [audit_security_baseline.ps1](../scripts/audit_security_baseline.ps1) | 보안 파일과 선택적 서버 설정 검사 |
-| [install_precommit_baseline.ps1](../scripts/install_precommit_baseline.ps1) | pre-commit 구성 및 사용 문서 생성 |
-| [audit_precommit_baseline.ps1](../scripts/audit_precommit_baseline.ps1) | 가벼운 품질 검사 baseline 확인 |
-
-## 19. 상태 및 알림
+## 15. 상태 및 알림
 
 상태·진행 단계·실패·사용자 조치 필요 여부·다음 명령을 Markdown/JSON으로 기록합니다. Telegram은 attention/action_required/failure/all 수준, 중복 억제, 강제 전송, DryRun, 비활성화 옵션을 제공합니다.
 
@@ -205,7 +166,7 @@ release 명령, 산출물 수집·업로드, artifact attestation workflow를 �
 | [get_harness_status.ps1](../scripts/get_harness_status.ps1) | 상태 snapshot, 작업 수·보고서·다음 행동 집계 및 선택적 알림 연결 |
 | [send_harness_notification.ps1](../scripts/send_harness_notification.ps1) | Telegram 전송 판단·중복 억제·로그 기록 |
 
-## 20. 격리된 smoke 테스트
+## 16. 격리된 smoke 테스트
 
 임시 대상 저장소에서 기능을 검증하는 7종 테스트가 있습니다. worker·GitHub 관련 테스트는 fake 실행기를 사용하며 실제 서비스 성공과 구분합니다.
 
@@ -216,10 +177,8 @@ release 명령, 산출물 수집·업로드, artifact attestation workflow를 �
 | [run_git_hook_smoke.sh](../scripts/run_git_hook_smoke.sh) | 보호 커밋·push·승인된 병합 경로 검사 |
 | [run_pr_control_smoke.sh](../scripts/run_pr_control_smoke.sh) | fake gh를 통한 PR 생성·check·병합 제어 검사 |
 | [run_github_policy_smoke.sh](../scripts/run_github_policy_smoke.sh) | fake GitHub API를 통한 ruleset 설치·감사 검사 |
-| [run_platform_engineering_smoke.sh](../scripts/run_platform_engineering_smoke.sh) | 개발 환경·서비스·CI·릴리스 생성 및 검사 |
-| [run_security_quality_smoke.sh](../scripts/run_security_quality_smoke.sh) | 보안 및 pre-commit 생성·감사 검사 |
 
-## 21. 공통 내부 기능
+## 17. 공통 내부 기능
 
 JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실행, 잠금·오래된 작업 복구, 실패 서명, Git/worktree 및 API 모델을 제공합니다.
 
@@ -240,8 +199,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 | [git_branch_audit.ps1](../scripts/git_branch_audit.ps1) | 보호 브랜치 커밋마다 검증·승격 기록이 있는지 감사 (`git_workflow_common.ps1`이 불러옴) |
 | [github_pr_common.ps1](../scripts/github_pr_common.ps1) | gh 탐색·호출·JSON·PR/check 상태 공통 함수 |
 | [github_policy_common.ps1](../scripts/github_policy_common.ps1) | GitHub repository/ruleset 조회·정책 판정·payload 생성 |
-| [platform_engineering_common.ps1](../scripts/platform_engineering_common.ps1) | 언어별 런타임·개발 환경·CI·캐시 모델 생성 |
-| [security_quality_common.ps1](../scripts/security_quality_common.ps1) | 언어별 보안 도구와 workflow/pre-commit 템플릿 생성 |
+| [platform_engineering_common.ps1](../scripts/platform_engineering_common.ps1) | 언어별 런타임·CI matrix·캐시 모델 생성 |
 
 ## Git hook 템플릿 4종
 
@@ -263,7 +221,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 - [결과 보고서](../reports/report_template.md), [재시도 프롬프트](../reports/retry_prompt_template.md)
 - [알림 설정](../configs/notification.template.json), [ignore](../configs/gitignore.template), [attributes](../configs/gitattributes.template)
 
-## 22. 엔진 자체 회귀 검증과 intake 안전 처리
+## 18. 엔진 자체 회귀 검증과 intake 안전 처리
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -274,7 +232,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 | [test_lock_child.ps1](../scripts/test_lock_child.ps1) | 강제 종료·동시 잠금 테스트 전용 자식 프로세스 |
 | [intake_safety.ps1](../scripts/intake_safety.ps1) | 민감정보 구역에서 변수 이름만 전달하고 다른 구역의 흔한 credential 패턴 차단 |
 
-## 23. Worker 수명 기록과 큐 전환 복구
+## 19. Worker 수명 기록과 큐 전환 복구
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -286,7 +244,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 설계와 지원 범위는 [복구 설계](recovery_design.md)에 있습니다.
 
-## 24. 경로 통일·사용량 기록·다음 실행 제한
+## 20. 경로 통일·사용량 기록·다음 실행 제한
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -311,7 +269,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 실제 모델·청구액·구독 잔여량을 추정하지 않습니다. [정책과 한계](execution_usage.md), [배치 지원](layout_support.md)을 참고하세요.
 
-## 25. 실행 증거 기반 작업 성공 판정
+## 21. 실행 증거 기반 작업 성공 판정
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -322,7 +280,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 기존 complete/invoke/복구/seed/status 경로에 연결했습니다. 명령 실행 성공과 제품 동작의 독립 검증은 구분합니다. [계약·명령·한계](assignment_evidence.md)를 참고하세요.
 
-## 26. 단일 운영 CLI
+## 22. 단일 운영 CLI
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -332,7 +290,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 [CLI 계약](cli.md)을 참고하세요. provider 분리와 공통 shell 진입점은 다음 항목에 있습니다.
 
-## 27. Provider 실행·결과·사용량 계약
+## 23. Provider 실행·결과·사용량 계약
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -344,7 +302,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 host·usage ledger·완료 증거·복구에 연결했습니다. exit 0인 명시적 provider 실패도 성공으로 인정하지 않습니다. Codex와 Claude를 지원하며 실제 유료 호출 검증은 남아 있습니다. [공통 계약](provider_contract.md), [Claude 권한·사용량·전환](claude_adapter.md)을 참고하세요.
 
-## 28. 공통 Shell 명령 진입점
+## 24. 공통 Shell 명령 진입점
 
 | 구현 파일 | 역할 |
 | --- | --- |
@@ -356,7 +314,7 @@ host·usage ledger·완료 증거·복구에 연결했습니다. exit 0인 명�
 
 기본 make fallback과 알 수 없는 인자 무시를 제거했습니다. [명령 계약과 전환](shell_commands.md), 실제 전후 비교를 참고하세요.
 
-## 29. 로컬 조회 현황판
+## 25. 로컬 조회 현황판
 
 | 구현 파일 | 역할 |
 | --- | --- |

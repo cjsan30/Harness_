@@ -22,7 +22,7 @@ if (-not (Test-Path -LiteralPath $path)) {
     $issues.Add("missing workflow: $WorkflowPath") | Out-Null
 } else {
     $text = Get-Content -Raw -LiteralPath $path
-    foreach ($pattern in @("strategy:", "matrix:", "actions/cache@v4", "name: Harness CI", "needs: harness-matrix", "Start service dependencies", "Stop service dependencies")) {
+    foreach ($pattern in @("strategy:", "matrix:", "actions/cache@v4", "name: Harness CI", "needs: harness-matrix")) {
         if ($text -notmatch [System.Text.RegularExpressions.Regex]::Escape($pattern)) {
             $issues.Add("workflow is missing expected CI matrix/cache marker: $pattern") | Out-Null
         }
