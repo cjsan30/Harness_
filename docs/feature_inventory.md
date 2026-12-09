@@ -221,11 +221,17 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 | --- | --- |
 | [harness_common.ps1](../scripts/harness_common.ps1) | 공통 함수 로더. 모든 스크립트가 이 파일 하나를 불러오며, 아래 모듈과 provider·사용량·증거 모듈을 차례로 불러옴 |
 | [harness_lease.ps1](../scripts/harness_lease.ps1) | 잠금 lease 획득·반환·갱신·활성 확인 (`harness_common.ps1`이 불러옴) |
-| [harness_files.ps1](../scripts/harness_files.ps1) | OS·경로 처리, 엔진 루트, UTF-8 쓰기, 프로젝트 경로 검증, 테스트 결과 기록 (`harness_common.ps1`이 불러옴) |
-| [harness_process.ps1](../scripts/harness_process.ps1) | PowerShell 실행 파일 찾기, 자식 프로세스 실행, 프로필 셸 명령 실행 (`harness_common.ps1`이 불러옴) |
-| [harness_profile.ps1](../scripts/harness_profile.ps1) | 프로필 읽기·캐시, 설정 경로·명령·실패 패턴, markdown 값 읽기 (`harness_common.ps1`이 불러옴) |
-| [assignment_queue.ps1](../scripts/assignment_queue.ps1) | 작업 큐 디렉터리, 오래된 진행 작업 복구, 재시도 횟수, 인계 문맥 (`harness_common.ps1`이 불러옴) |
-| [git_workflow_common.ps1](../scripts/git_workflow_common.ps1) | Git 상태·브랜치·tree·worktree·검증·승격·승인 공통 함수 |
+| [harness_files.ps1](../scripts/harness_files.ps1) | OS·경로 처리, 엔진 루트, UTF-8 쓰기, 프로젝트 경로 검증 (`harness_common.ps1`이 불러옴) |
+| [harness_process.ps1](../scripts/harness_process.ps1) | PowerShell 실행 파일 찾기, 자식 프로세스 실행, 실행 파일 확인, 프로필 셸 명령 실행(로그·비밀값 가림 포함) (`harness_common.ps1`이 불러옴) |
+| [harness_profile.ps1](../scripts/harness_profile.ps1) | 프로필 읽기·캐시·위치별 경로 변환, 설정 경로·명령·실패 패턴, markdown 값 읽기, 테스트 결과 기록 (`harness_common.ps1`이 불러옴) |
+| [assignment_queue.ps1](../scripts/assignment_queue.ps1) | 오래된 진행 작업 복구, 재시도 횟수, 인계 문맥 (`harness_common.ps1`이 불러옴) |
+| [git_workflow_common.ps1](../scripts/git_workflow_common.ps1) | Git 공통 함수 로더. 아래 6개 모듈을 의존 방향 순서로 불러옴 |
+| [git_query.ps1](../scripts/git_query.ps1) | git 명령 실행, HEAD·커밋·tree·브랜치·상태·병합 HEAD 조회 (`git_workflow_common.ps1`이 불러옴) |
+| [git_hook_inputs.ps1](../scripts/git_hook_inputs.ps1) | hook 입력 해석: Git 디렉터리의 병합 진행 상태, push ref 목록 (`git_workflow_common.ps1`이 불러옴) |
+| [git_workflow_policy.ps1](../scripts/git_workflow_policy.ps1) | 브랜치 정책 출처(대상 프로필 또는 엔진 자체 workflow), gate 명령, 경로, 브랜치 역할 판별 (`git_workflow_common.ps1`이 불러옴) |
+| [git_workflow_state.ps1](../scripts/git_workflow_state.ps1) | 검증·승인·승격 기록 읽기·저장·보고서, 범위에 묶인 승인 조회 (`git_workflow_common.ps1`이 불러옴) |
+| [git_worktree.ps1](../scripts/git_worktree.ps1) | 배정 작업 브랜치 이름·기준 브랜치, 관리 worktree 생성 (`git_workflow_common.ps1`이 불러옴) |
+| [git_branch_audit.ps1](../scripts/git_branch_audit.ps1) | 보호 브랜치 커밋마다 검증·승격 기록이 있는지 감사 (`git_workflow_common.ps1`이 불러옴) |
 | [github_pr_common.ps1](../scripts/github_pr_common.ps1) | gh 탐색·호출·JSON·PR/check 상태 공통 함수 |
 | [github_policy_common.ps1](../scripts/github_policy_common.ps1) | GitHub repository/ruleset 조회·정책 판정·payload 생성 |
 | [platform_engineering_common.ps1](../scripts/platform_engineering_common.ps1) | 언어별 런타임·개발 환경·CI·캐시 모델 생성 |
@@ -266,7 +272,7 @@ JSON 프로필과 Markdown 상태, UTF-8 쓰기, 경로 제한, 프로세스 실
 
 | 구현 파일 | 역할 |
 | --- | --- |
-| [assignment_state.ps1](../scripts/assignment_state.ps1) | 큐 lease/journal/복구, worker intent와 종료 조정 공통 함수 |
+| [assignment_state.ps1](../scripts/assignment_state.ps1) | 큐 디렉터리·invoke 잠금 경로, lease/journal/복구, journal 기반 파일 이동, worker intent와 종료 조정 공통 함수 |
 | [run_assignment_worker.ps1](../scripts/run_assignment_worker.ps1) | 부모와 별도인 worker host, worker lease 및 직접 로그 기록 |
 | [repair_assignment_state.ps1](../scripts/repair_assignment_state.ps1) | 미완료 큐 journal 및 확인된 worker 종료 복구 명령 |
 | [test_harness_recovery.ps1](../scripts/test_harness_recovery.ps1) | 강제 종료·중복 실행 차단·충돌·실제 invoke 진입점의 fake worker 회귀 |

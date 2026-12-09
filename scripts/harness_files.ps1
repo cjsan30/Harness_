@@ -1,4 +1,4 @@
-# Loaded by harness_common.ps1. Platform paths, engine root, UTF-8 file writes, project path resolution and test result records.
+# Loaded by harness_common.ps1. Platform paths, engine root, UTF-8 file writes and project path resolution.
 function Test-HarnessIsWindows {
     return ([System.IO.Path]::DirectorySeparatorChar -eq '\')
 }
@@ -84,35 +84,6 @@ function Ensure-HarnessDirectory {
     if (-not (Test-Path -LiteralPath $Path)) {
         New-Item -ItemType Directory -Force -Path $Path | Out-Null
     }
-}
-
-function Test-HarnessFileExecutable {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Path
-    )
-
-    if (-not (Test-Path -LiteralPath $Path)) {
-        return $false
-    }
-
-    if (Test-HarnessIsWindows) {
-        return $true
-    }
-
-    try {
-        $mode = [System.IO.File]::GetUnixFileMode($Path)
-        $executeMask = [System.IO.UnixFileMode]::UserExecute -bor [System.IO.UnixFileMode]::GroupExecute -bor [System.IO.UnixFileMode]::OtherExecute
-        return (($mode -band $executeMask) -ne 0)
-    } catch {
-        if ($null -ne (Get-Command sh -ErrorAction SilentlyContinue)) {
-            $escapedPath = "'" + $Path.Replace("'", "'\''") + "'"
-            $result = Invoke-HarnessProcess -Executable "sh" -Arguments @("-c", "test -x $escapedPath") -AllowFailure
-            return $result.Success
-        }
-    }
-
-    return $false
 }
 
 function Get-HarnessScratchDirectory {
@@ -268,20 +239,6 @@ function Assert-SafePathToken {
     return $Token
 }
 
-function Move-FileWithUpdatedContent {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$SourcePath,
-        [Parameter(Mandatory = $true)]
-        [string]$TargetPath,
-        [Parameter(Mandatory = $true)]
-        [string]$UpdatedContent,
-        [Parameter(Mandatory = $true)]$QueueLease
-    )
-
-    Move-AssignmentWithJournal $SourcePath $TargetPath $UpdatedContent $QueueLease
-}
-
 function Get-RelativeProjectPath {
     param(
         [Parameter(Mandatory = $true)]
@@ -304,71 +261,4 @@ function Get-RelativeProjectPath {
     }
 
     return $AbsolutePath
-}
-
-function Write-TestResultRecord {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$RootDir,
-        [Parameter(Mandatory = $true)]
-        [string]$Suite,
-        [Parameter(Mandatory = $true)]
-        [string]$Status,
-        [Parameter(Mandatory = $true)]
-        [string]$Summary,
-        [hashtable]$Metadata = @{},
-        [string[]]$Artifacts = @()
-    )
-
-    $resultsDir = Get-HarnessConfiguredPath -RootDir $RootDir -Name "test_results" -FallbackRelativePath "harness/reports/test_results"
-    Ensure-HarnessDirectory -Path $resultsDir
-
-    $timestamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
-    $safeSuite = ($Suite -replace "[^A-Za-z0-9_-]", "_")
-    $outputPath = Join-Path $resultsDir ($timestamp + "_" + $safeSuite + ".md")
-
-    $metadataLines = @()
-    if ($null -ne $Metadata) {
-        foreach ($entry in ($Metadata.GetEnumerator() | Sort-Object Name)) {
-            $metadataLines += "- $($entry.Key): $($entry.Value)"
-        }
-    }
-    if ($metadataLines.Count -eq 0) {
-        $metadataLines = @("- none")
-    }
-
-    $artifactLines = @()
-    foreach ($artifact in $Artifacts) {
-        if (-not [string]::IsNullOrWhiteSpace($artifact)) {
-            $artifactLines += "- $(Get-RelativeProjectPath -RootDir $RootDir -AbsolutePath $artifact)"
-        }
-    }
-    if ($artifactLines.Count -eq 0) {
-        $artifactLines = @("- none")
-    }
-
-    $content = @"
-# Test Result
-
-## Meta
-
-- suite: $Suite
-- status: $Status
-- recorded_at: $((Get-Date).ToString("o"))
-
-## Summary
-
-$Summary
-
-## Metadata
-
-$($metadataLines -join [Environment]::NewLine)
-
-## Artifacts
-
-$($artifactLines -join [Environment]::NewLine)
-"@
-
-    Write-Utf8File -Path $outputPath -Content $content
-    return $outputPath
 }

@@ -88,7 +88,7 @@ provider가 명시적 실패나 불완전한 응답을 내면 프로세스 종�
 ## I7. 승인은 저장소·source branch/head·target·stage에 묶임
 
 승격 승인은 저장소 루트, source 브랜치와 커밋, 대상 브랜치, 단계에 묶입니다. 범위가 다른 승인은 다시 쓰지 않습니다.
-구현: `git_workflow_common.ps1`, `authorize_branch_promotion.ps1`, `merge_authorized_branch.ps1`, `merge_pr_if_allowed.ps1`
+구현: `git_workflow_state.ps1`(`Get-BoundGitApproval`), `authorize_branch_promotion.ps1`, `merge_authorized_branch.ps1`, `merge_pr_if_allowed.ps1`
 
 - `test_harness_safety.ps1` :: `matching approval permits promotion`
 - `test_harness_safety.ps1` :: `foreign approval `
