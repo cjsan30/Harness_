@@ -18,7 +18,10 @@ try{
         $r=Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'generate_retry_prompt.ps1') -AllowFailure
     }else{
         $command=Get-HarnessStepCommand $root $Action
-        if($Preview){[pscustomobject]@{action=$Action;root=$root;command=$command;executes=$false}|ConvertTo-Json;exit 0}
+        if($Preview){
+            [pscustomobject]@{action=$Action;root=$root;command=$command;executes=$false}|ConvertTo-Json
+            exit 0
+        }
         $r=Invoke-HarnessValidationCommand $root $command
     }
     if($r.Output){Write-Output $r.Output}
