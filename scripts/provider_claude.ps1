@@ -11,7 +11,10 @@ function New-ClaudeProviderLaunch([string]$Model,[switch]$Ephemeral) {
 }
 
 function Get-ClaudeProviderVersion([string]$Executable) {
-    try{$r=Invoke-HarnessProcess $Executable @('--version') -AllowFailure;if($r.Success -and $r.Output){return $r.Output}}catch{}
+    try {
+        $r=Invoke-HarnessProcess $Executable @('--version') -AllowFailure
+        if($r.Success -and $r.Output){return $r.Output}
+    } catch {}
     return 'unknown'
 }
 
@@ -60,7 +63,8 @@ function Get-ClaudeOutputFromLog([string]$LogPath,[int]$ExitCode) {
             if($reportedTotal -le [long]::MaxValue){
                 $reported=[pscustomobject]@{
                     status='reported_on_failure';input_tokens=[long]$reportedTotal
-                    cached_input_tokens=$terminal.usage.cache_read_input_tokens;output_tokens=$terminal.usage.output_tokens
+                    cached_input_tokens=$terminal.usage.cache_read_input_tokens
+                    output_tokens=$terminal.usage.output_tokens
                     source='claude.print.stream-json'
                 }
             }

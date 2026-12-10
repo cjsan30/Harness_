@@ -92,11 +92,25 @@ function Send-SeedRunNotification {
 
     try {
         $projectName = (Get-ProjectProfile -RootDir $Run.RootDir).project.name
-        $notifyEvent = if ($Run.StopKind -eq "budget") { "budget" } elseif ($Run.StopKind -ne "none" -or $Run.OverallStatus -ne "pass") { "stop" } else { "completion" }
-        $kind = if ($Run.StopKind -ne "none") { $Run.StopKind } elseif ($Run.OverallStatus -ne "pass") { "error" } else { "completion" }
+        $notifyEvent = if ($Run.StopKind -eq "budget") {
+            "budget"
+        } elseif ($Run.StopKind -ne "none" -or $Run.OverallStatus -ne "pass") {
+            "stop"
+        } else {
+            "completion"
+        }
+        $kind = if ($Run.StopKind -ne "none") {
+            $Run.StopKind
+        } elseif ($Run.OverallStatus -ne "pass") {
+            "error"
+        } else {
+            "completion"
+        }
         $reasonText = if ($kind -eq "error") { $Run.FailureMessage } else { $Run.StopReason }
         $text = Format-HarnessStopNotification $projectName $kind $(if ($Run.StopAssignmentId) { $Run.StopAssignmentId } else { "none" }) $reasonText $Plan.RelativePath
-        foreach ($sent in @(Send-HarnessNotification $Run.RootDir $notifyEvent $text)) { Write-Output ("notification: {0} {1}{2}" -f $sent.channel, $sent.status, $(if ($sent.status -ne 'sent' -and $sent.detail) { " (" + $sent.detail + ")" } else { "" })) }
+        foreach ($sent in @(Send-HarnessNotification $Run.RootDir $notifyEvent $text)) {
+            Write-Output ("notification: {0} {1}{2}" -f $sent.channel, $sent.status, $(if ($sent.status -ne 'sent' -and $sent.detail) { " (" + $sent.detail + ")" } else { "" }))
+        }
     } catch {
         Write-Output ("warning: notification failed: " + (Protect-HarnessNotificationText $_.Exception.Message))
     }

@@ -29,7 +29,12 @@ function Get-AssignmentValidationWorkspace([string]$RootDir,[string]$AssignmentI
 }
 
 function Invoke-AssignmentSnapshotGit([string]$Workspace,[ValidateSet('head','branch','index','files','check_index')][string]$Operation,[string]$ExpectedIndexTree='') {
-    $commands=@{head='rev-parse --verify HEAD';branch='symbolic-ref --short HEAD';index='write-tree';files='ls-files --cached --others --exclude-standard -z'}
+    $commands = @{
+        head = 'rev-parse --verify HEAD'
+        branch = 'symbolic-ref --short HEAD'
+        index = 'write-tree'
+        files = 'ls-files --cached --others --exclude-standard -z'
+    }
     if($Operation -eq 'check_index'){
         if($ExpectedIndexTree -cnotmatch '^(?:[a-f0-9]{40}|[a-f0-9]{64})$'){throw 'invalid expected index tree'}
         # Dashboard reads must not call write-tree (which creates Git objects).
@@ -37,7 +42,8 @@ function Invoke-AssignmentSnapshotGit([string]$Workspace,[ValidateSet('head','br
     }
     $info=New-Object Diagnostics.ProcessStartInfo
     $info.FileName=(Get-Command git -ErrorAction Stop).Source
-    $info.Arguments='-c core.fsmonitor=false -c core.untrackedCache=false '+$commands[$Operation];$info.WorkingDirectory=$Workspace
+    $info.Arguments='-c core.fsmonitor=false -c core.untrackedCache=false '+$commands[$Operation]
+    $info.WorkingDirectory=$Workspace
     $info.UseShellExecute=$false;$info.CreateNoWindow=$true
     $info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
     $info.StandardOutputEncoding=New-Object Text.UTF8Encoding($false)
@@ -55,7 +61,12 @@ function Get-AssignmentCodeSnapshot([string]$RootDir,[string]$Workspace,[string]
     # Native working directory avoids a different worker's CODEX_GIT_WORKSPACE_ROOT.
     $head=(Invoke-AssignmentSnapshotGit $Workspace 'head').Trim()
     $branch=(Invoke-AssignmentSnapshotGit $Workspace 'branch').Trim()
-    $index=if($ReadOnlyIndexTree){$null=Invoke-AssignmentSnapshotGit $Workspace 'check_index' $ReadOnlyIndexTree;$ReadOnlyIndexTree}else{(Invoke-AssignmentSnapshotGit $Workspace 'index').Trim()}
+    $index = if ($ReadOnlyIndexTree) {
+        $null=Invoke-AssignmentSnapshotGit $Workspace 'check_index' $ReadOnlyIndexTree
+        $ReadOnlyIndexTree
+    } else {
+        (Invoke-AssignmentSnapshotGit $Workspace 'index').Trim()
+    }
     $engineRelative=Get-RelativeProjectPath $RootDir (Get-HarnessEngineRoot $RootDir)
     $prefix=if($engineRelative -in @('.','')){''}else{$engineRelative.Replace('\','/').TrimEnd('/')+'/'}
     $excluded=@('reports/','state/','assignments/') | ForEach-Object {$prefix+$_}
@@ -77,11 +88,19 @@ function Get-AssignmentCodeSnapshot([string]$RootDir,[string]$Workspace,[string]
     }
     # Ordered pairs avoid hashtable property-order differences between runtimes.
     $text=(@($entries | ForEach-Object { @($_.path,$_.hash) | ConvertTo-Json -Compress }) -join "`n")
-    return [pscustomobject]@{head=$head;branch=$branch;index_tree=$index;source_hash=(Get-HarnessTextHash $text);source_files=$entries.Count}
+    return [pscustomobject]@{
+        head = $head
+        branch = $branch
+        index_tree = $index
+        source_hash = (Get-HarnessTextHash $text)
+        source_files = $entries.Count
+    }
 }
 
 function Test-AssignmentSnapshotEqual($Left,$Right) {
-    foreach($field in @('head','branch','index_tree','source_hash','source_files')){if($Left.$field -cne $Right.$field){return $false}}
+    foreach($field in @('head','branch','index_tree','source_hash','source_files')){
+        if($Left.$field -cne $Right.$field){return $false}
+    }
     return $true
 }
 
@@ -137,12 +156,18 @@ function New-AssignmentValidationEvidence([string]$RootDir,[string]$Owner,[strin
         $evidence.exit_code=$result.ExitCode
         $evidence.log_sha256=Get-EvidenceFileHash $log
         $evidence.after=Get-AssignmentCodeSnapshot $RootDir $workspace
-        $evidence.status=if($result.Success -and (Test-AssignmentSnapshotEqual $before $evidence.after)){'pass'}else{'fail'}
+        $evidence.status = if ($result.Success -and (Test-AssignmentSnapshotEqual $before $evidence.after)) {
+            'pass'
+        } else {
+            'fail'
+        }
     } catch {
         $evidence.status='error'
         throw
     } finally {
-        $timer.Stop();$evidence.finished_at=[DateTime]::UtcNow.ToString('o');$evidence.duration_seconds=$timer.Elapsed.TotalSeconds
+        $timer.Stop()
+        $evidence.finished_at=[DateTime]::UtcNow.ToString('o')
+        $evidence.duration_seconds=$timer.Elapsed.TotalSeconds
         Write-Utf8File $path ($evidence|ConvertTo-Json -Depth 10)
     }
     if($evidence.status -cne 'pass'){throw "assignment validation failed or code changed during validation; evidence: $id"}

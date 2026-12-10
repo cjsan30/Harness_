@@ -9,7 +9,15 @@ function Get-HarnessExecutionPolicy([string]$RootDir) {
     # Read fresh while holding the accounting lock: profile caching must not hide
     # a newly tightened policy in a long-lived dispatch process.
     $profile = [IO.File]::ReadAllText((Get-ProjectProfilePath $RootDir)) | ConvertFrom-Json
-    $policy = [ordered]@{ billing_mode='unknown'; max_invocations=$null; max_attempts_per_assignment=$null; max_concurrent_workers=$null; max_total_tokens=$null; max_total_duration_seconds=$null; max_invocation_seconds=$null }
+    $policy = [ordered]@{
+        billing_mode = 'unknown'
+        max_invocations = $null
+        max_attempts_per_assignment = $null
+        max_concurrent_workers = $null
+        max_total_tokens = $null
+        max_total_duration_seconds = $null
+        max_invocation_seconds = $null
+    }
     if ($null -ne $profile.execution_policy) {
         foreach ($property in $profile.execution_policy.PSObject.Properties) {
             if (-not $policy.Contains($property.Name)) { throw "unknown execution policy field: $($property.Name)" }
@@ -34,12 +42,20 @@ function Read-HarnessUsageRecords([string]$RootDir) {
     $directory=Get-HarnessUsageDirectory $RootDir
     if (-not (Test-Path -LiteralPath $directory)) { return }
     foreach ($file in @(Get-ChildItem -LiteralPath $directory -Filter '*.json' -File)) {
-        try { $record=[IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json } catch { throw 'invalid usage ledger JSON; execution refused' }
+        try {
+            $record=[IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json
+        } catch {
+            throw 'invalid usage ledger JSON; execution refused'
+        }
         if ($record.version -ne 1 -or $record.invocation_id -cnotmatch '^[a-f0-9]{32}$' -or $record.invocation_id -cne $file.BaseName -or
             -not [string]::Equals([IO.Path]::GetFullPath($RootDir), $record.root, (Get-HarnessPathComparison)) -or
             [string]::IsNullOrWhiteSpace($record.assignment_id) -or $record.status -cnotin @('reserved','completed') -or
             $record.billing_mode -cnotin @('unknown','subscription','api')) { throw 'invalid usage ledger record; execution refused' }
-        Assert-HarnessProviderContract ([pscustomobject]@{version=1;provider=$record.provider;requested_model=$record.requested_model})
+        Assert-HarnessProviderContract ([pscustomobject]@{
+            version = 1
+            provider = $record.provider
+            requested_model = $record.requested_model
+        })
         if($null -ne $record.PSObject.Properties['provider_contract']){
             Assert-HarnessProviderContract $record.provider_contract
             if($record.provider -cne $record.provider_contract.provider -or $record.requested_model -cne $record.provider_contract.requested_model){throw 'usage provider identity mismatch'}
@@ -81,7 +97,15 @@ function Get-HarnessUsageTotals($Records) {
             }
         }
     }
-    return [pscustomobject]@{ invocation_count=@($Records).Count; reserved_count=$reserved; unknown_usage_count=$unknown; known_total_tokens=$tokens; completed_duration_seconds=$seconds; reported_failure_count=$reportedCount; reported_failure_tokens=$reportedTokens }
+    return [pscustomobject]@{
+        invocation_count = @($Records).Count
+        reserved_count = $reserved
+        unknown_usage_count = $unknown
+        known_total_tokens = $tokens
+        completed_duration_seconds = $seconds
+        reported_failure_count = $reportedCount
+        reported_failure_tokens = $reportedTokens
+    }
 }
 
 function New-HarnessUsageReservation([string]$RootDir, $WorkerRecord) {

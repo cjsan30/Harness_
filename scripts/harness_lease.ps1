@@ -47,7 +47,15 @@ function Acquire-HarnessLock {
         return $null
     }
     try {
-        $metadata = [ordered]@{version=2; owner_id=[Guid]::NewGuid().ToString('N'); pid=$PID; host=[Environment]::MachineName; process_started_at=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o'); acquired_at=[DateTime]::UtcNow.ToString('o'); heartbeat_at=[DateTime]::UtcNow.ToString('o')}
+        $metadata = [ordered]@{
+            version = 2
+            owner_id = [Guid]::NewGuid().ToString('N')
+            pid = $PID
+            host = [Environment]::MachineName
+            process_started_at = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
+            acquired_at = [DateTime]::UtcNow.ToString('o')
+            heartbeat_at = [DateTime]::UtcNow.ToString('o')
+        }
         Write-Utf8File (Join-Path $lockPath 'lock.meta') ($metadata | ConvertTo-Json)
         $script:HarnessOwnedLocks.Add($lockPath, @{Handle=$lease; Metadata=$metadata})
         return (New-Object PortableHarness.LockLease($lockPath, $metadata.owner_id))
