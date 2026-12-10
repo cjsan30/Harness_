@@ -2,9 +2,9 @@
 # counts toward max_attempts_per_assignment and whether the dispatcher may retry.
 # Every launched invocation still counts toward the global invocation, token and
 # time budgets; classification never refunds or deletes a usage record.
-$script:HarnessFailureClasses = @('implementation','environment','permission','provider','needs_input')
-$script:HarnessProviderFailureKinds = @('usage_limit','auth','rate_limit','overloaded','unknown')
-$script:HarnessKnownErrorSources = @('validation','worker','provider')
+$script:HarnessFailureClasses = @('implementation', 'environment', 'permission', 'provider', 'needs_input')
+$script:HarnessProviderFailureKinds = @('usage_limit', 'auth', 'rate_limit', 'overloaded', 'unknown')
+$script:HarnessKnownErrorSources = @('validation', 'worker', 'provider')
 # A timed-out worker that printed nothing for this long was waiting on a hung
 # command (for example a test waiting for Docker), not working on the task.
 $script:HarnessIdleTimeoutSeconds = 300
@@ -21,7 +21,7 @@ function Get-HarnessAttemptGrantDirectory([string]$RootDir) {
 function Assert-HarnessKnownErrorEntry($Entry, [string]$Source) {
     if ($null -eq $Entry -or $Entry.id -isnot [string] -or $Entry.id -cnotmatch '^[a-z0-9][a-z0-9-]{1,63}$') { throw "invalid known error id in $Source" }
     foreach ($field in $Entry.PSObject.Properties.Name) {
-        if ($field -cnotin @('id','class','kind','sources','match_any','repair','note')) { throw "unknown known error field '$field' in $Source" }
+        if ($field -cnotin @('id', 'class', 'kind', 'sources', 'match_any', 'repair', 'note')) { throw "unknown known error field '$field' in $Source" }
     }
     if ($Entry.class -cnotin $script:HarnessFailureClasses -or $Entry.class -ceq 'implementation') { throw "invalid known error class for $($Entry.id) in $Source" }
     if ($Entry.class -ceq 'provider' -and $Entry.kind -cnotin $script:HarnessProviderFailureKinds) { throw "provider known error $($Entry.id) needs a valid kind in $Source" }
@@ -230,7 +230,7 @@ function Get-HarnessAttemptClassification($Catalog, $Facts) {
     }
     # A provider failure after a passing validation is not a code failure either (F-29).
     $validationPassed = ($Facts.validation_ran -and $Facts.validation_status -ceq 'pass')
-    if ($Facts.provider_error_kind -cin @('process_exit','provider_error','provider_protocol') -and (-not $Facts.validation_ran -or $validationPassed)) {
+    if ($Facts.provider_error_kind -cin @('process_exit', 'provider_error', 'provider_protocol') -and (-not $Facts.validation_ran -or $validationPassed)) {
         $detail = @($Facts.provider_messages | ForEach-Object {
             $text = Protect-HarnessSecretText $_
             if ($text.Length -gt 200) { $text.Substring(0, 200) } else { $text }
@@ -401,7 +401,7 @@ function Get-HarnessFailureDecision($Classification, $History) {
             return [pscustomobject]@{ action = 'retry'; reason = $Classification.summary }
         }
         'provider' {
-            if ($Classification.kind -cin @('rate_limit','overloaded')) { return [pscustomobject]@{ action = 'provider_retry'; reason = $Classification.summary } }
+            if ($Classification.kind -cin @('rate_limit', 'overloaded')) { return [pscustomobject]@{ action = 'provider_retry'; reason = $Classification.summary } }
             if ($Classification.kind -ceq 'usage_limit') { return [pscustomobject]@{ action = 'stop_budget'; reason = 'provider usage limit reached: ' + $Classification.summary } }
             return [pscustomobject]@{
                 action = 'stop_needs_operator'

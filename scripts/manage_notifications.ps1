@@ -58,16 +58,16 @@ if ($Test) {
 $checkReport = $null
 if ($Check) {
     $problems = New-Object 'System.Collections.Generic.List[string]'
-    if (@('1','true','yes','on') -contains ([string]$env:HARNESS_NOTIFY_DISABLED).Trim().ToLowerInvariant()) { $problems.Add('HARNESS_NOTIFY_DISABLED is set: nothing is sent') | Out-Null }
+    if (@('1', 'true', 'yes', 'on') -contains ([string]$env:HARNESS_NOTIFY_DISABLED).Trim().ToLowerInvariant()) { $problems.Add('HARNESS_NOTIFY_DISABLED is set: nothing is sent') | Out-Null }
     if (-not [string]::IsNullOrWhiteSpace($env:HARNESS_NOTIFY_CAPTURE_FILE)) { $problems.Add('HARNESS_NOTIFY_CAPTURE_FILE is set: messages go to a file, not the network') | Out-Null }
     if (-not ($settings.channels.telegram -or $settings.channels.discord)) { $problems.Add('no channel is enabled') | Out-Null }
-    foreach ($name in @('telegram','discord')) {
+    foreach ($name in @('telegram', 'discord')) {
         if ($settings.channels.$name) {
             $reason = Get-HarnessMissingSecretReason $name
             if ($reason) { $problems.Add($reason) | Out-Null }
         }
     }
-    foreach ($eventName in @('stop','budget','completion')) {
+    foreach ($eventName in @('stop', 'budget', 'completion')) {
         if (-not $settings.events.$eventName) { $problems.Add("the '$eventName' event is off") | Out-Null }
     }
     $live = New-Object 'System.Collections.Generic.List[string]'
@@ -126,7 +126,7 @@ if ($Check) {
 $report = [pscustomobject]@{
     settings = $settings
     configured_channels = $targets
-    missing_secrets = @(@('telegram','discord') | Where-Object { $settings.channels.$_ -and $targets -notcontains $_ })
+    missing_secrets = @(@('telegram', 'discord') | Where-Object { $settings.channels.$_ -and $targets -notcontains $_ })
     test = $sent
     check = $checkReport
 }

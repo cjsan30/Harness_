@@ -1,8 +1,8 @@
 ﻿# Run-stop notifications to Telegram and a Discord webhook. Settings that a GUI may
 # edit live in local state; secrets stay in environment variables and are never
 # written to settings, logs or output.
-$script:HarnessNotificationEvents = @('stop','budget','completion')
-$script:HarnessNotificationChannels = @('telegram','discord')
+$script:HarnessNotificationEvents = @('stop', 'budget', 'completion')
+$script:HarnessNotificationChannels = @('telegram', 'discord')
 
 function Get-HarnessNotificationSettingsPath([string]$RootDir) {
     return Resolve-HarnessEnginePath $RootDir 'harness/state/notifications/settings.json' 'notification settings'
@@ -23,7 +23,7 @@ function New-HarnessDefaultNotificationSettings {
 function Assert-HarnessNotificationSettings($Settings) {
     if ($null -eq $Settings -or $Settings.version -ne 1) { throw 'notification settings must have version 1' }
     foreach ($field in $Settings.PSObject.Properties.Name) {
-        if ($field -cnotin @('version','channels','events','quiet_hours','reminder')) { throw "unknown notification setting: $field" }
+        if ($field -cnotin @('version', 'channels', 'events', 'quiet_hours', 'reminder')) { throw "unknown notification setting: $field" }
     }
     foreach ($name in $script:HarnessNotificationChannels) {
         if ($Settings.channels.$name -isnot [bool]) { throw "channels.$name must be true or false" }
@@ -32,7 +32,7 @@ function Assert-HarnessNotificationSettings($Settings) {
         if ($Settings.events.$name -isnot [bool]) { throw "events.$name must be true or false" }
     }
     if ($Settings.quiet_hours.enabled -isnot [bool]) { throw 'quiet_hours.enabled must be true or false' }
-    foreach ($name in @('start','end')) {
+    foreach ($name in @('start', 'end')) {
         if ([string]$Settings.quiet_hours.$name -cnotmatch '^(?:[01]\d|2[0-3]):[0-5]\d$') { throw "quiet_hours.$name must be HH:mm" }
     }
     $limits = @{ interval_minutes = @(10, 1440); max_count = @(0, 50); wait_limit_hours = @(1, 72) }
@@ -178,7 +178,7 @@ function Send-HarnessNotification([string]$RootDir, [string]$EventName, [string]
         }) | Out-Null
         Write-HarnessNotificationLog $RootDir $Channel $EventName 'skipped' $false $Reason
     }
-    if (@('1','true','yes','on') -contains ([string]$env:HARNESS_NOTIFY_DISABLED).Trim().ToLowerInvariant()) {
+    if (@('1', 'true', 'yes', 'on') -contains ([string]$env:HARNESS_NOTIFY_DISABLED).Trim().ToLowerInvariant()) {
         & $skip 'all' 'HARNESS_NOTIFY_DISABLED is set; unset it to send notifications'
         return $results.ToArray()
     }

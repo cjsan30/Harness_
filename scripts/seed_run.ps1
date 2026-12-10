@@ -160,7 +160,7 @@ function Assert-SeedEnvironmentReady {
     }
     if ($readiness.status -eq "blocked") {
         $Run.StopKind = "needs_operator"
-        $Run.StopReason = "environment not ready before any worker launch: " + ((@($readiness.requirements | Where-Object { $_.state -notin @('ok','repaired') }) | ForEach-Object { "$($_.id) ($($_.state)): $($_.message)" }) -join "; ")
+        $Run.StopReason = "environment not ready before any worker launch: " + ((@($readiness.requirements | Where-Object { $_.state -notin @('ok', 'repaired') }) | ForEach-Object { "$($_.id) ($($_.state)): $($_.message)" }) -join "; ")
         throw $Run.StopReason
     }
 }

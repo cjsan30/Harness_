@@ -17,7 +17,7 @@ function Assert-HarnessCommandArray($Value, [string]$Label) {
 function ConvertTo-HarnessInstallHint($Value, [string]$Label) {
     if ($null -eq $Value) { return $null }
     foreach ($field in $Value.PSObject.Properties.Name) {
-        if ($field -cnotin @('text','url')) { throw "unknown field '$field' in $Label install_hint" }
+        if ($field -cnotin @('text', 'url')) { throw "unknown field '$field' in $Label install_hint" }
     }
     if ($Value.text -isnot [string] -or [string]::IsNullOrWhiteSpace($Value.text) -or $Value.text.Length -gt 300) { throw "$Label install_hint needs text of 1..300 characters" }
     if ($null -ne $Value.url -and ($Value.url -isnot [string] -or $Value.url -cnotmatch '^https://[^\s]+$' -or $Value.url.Length -gt 300)) { throw "$Label install_hint url must be an https URL" }
@@ -40,7 +40,7 @@ function Get-HarnessEnvironmentConfig([string]$RootDir) {
     if ($null -eq $section) { return $config }
     if ($section.version -ne 1) { throw 'environment section must have version 1' }
     foreach ($field in $section.PSObject.Properties.Name) {
-        if ($field -cnotin @('version','requirements','repairs')) { throw "unknown environment field: $field" }
+        if ($field -cnotin @('version', 'requirements', 'repairs')) { throw "unknown environment field: $field" }
     }
     $repairs = @{}
     if ($null -ne $section.repairs) {
@@ -48,7 +48,7 @@ function Get-HarnessEnvironmentConfig([string]$RootDir) {
             $id = $property.Name; $repair = $property.Value
             if ($id -cnotmatch '^[a-z0-9][a-z0-9-]{1,63}$') { throw "invalid repair id: $id" }
             foreach ($field in $repair.PSObject.Properties.Name) {
-                if ($field -cnotin @('description','start','run','check','wait_seconds')) { throw "unknown field '$field' in repair $id" }
+                if ($field -cnotin @('description', 'start', 'run', 'check', 'wait_seconds')) { throw "unknown field '$field' in repair $id" }
             }
             if ([string]::IsNullOrWhiteSpace($repair.description)) { throw "repair $id needs a description" }
             if ($null -eq $repair.start -and $null -eq $repair.run) { throw "repair $id needs start or run" }
@@ -66,7 +66,7 @@ function Get-HarnessEnvironmentConfig([string]$RootDir) {
     foreach ($requirement in @($section.requirements)) {
         if ($null -eq $requirement) { continue }
         foreach ($field in $requirement.PSObject.Properties.Name) {
-            if ($field -cnotin @('id','description','installed','check','repair','install_hint')) { throw "unknown field '$field' in environment requirement" }
+            if ($field -cnotin @('id', 'description', 'installed', 'check', 'repair', 'install_hint')) { throw "unknown field '$field' in environment requirement" }
         }
         if ($requirement.id -isnot [string] -or $requirement.id -cnotmatch '^[a-z0-9][a-z0-9-]{1,63}$') { throw 'invalid environment requirement id' }
         if ($null -ne $requirement.repair -and -not $repairs.ContainsKey([string]$requirement.repair)) { throw "requirement $($requirement.id) refers to an undeclared repair: $($requirement.repair)" }
@@ -85,7 +85,7 @@ function Get-HarnessEnvironmentConfig([string]$RootDir) {
 function Start-HarnessArgvProcess([string[]]$Command, [string]$WorkingDirectory, [switch]$Detached) {
     $resolved = Get-Command $Command[0] -ErrorAction SilentlyContinue
     if ($null -eq $resolved) { return $null }
-    $path = if ($resolved.CommandType -in @('Application','ExternalScript')) { $resolved.Source } else { $Command[0] }
+    $path = if ($resolved.CommandType -in @('Application', 'ExternalScript')) { $resolved.Source } else { $Command[0] }
     $startInfo = New-Object Diagnostics.ProcessStartInfo
     $arguments = @($Command | Select-Object -Skip 1)
     if ($path -like '*.ps1') {
@@ -240,7 +240,7 @@ function Get-HarnessCheckSummary([string]$Output) {
 
 function Test-HarnessCommandInstalled([string]$Command) {
     $resolved = Get-Command $Command -ErrorAction SilentlyContinue | Select-Object -First 1
-    return ($null -ne $resolved -and $resolved.CommandType -in @('Application','ExternalScript'))
+    return ($null -ne $resolved -and $resolved.CommandType -in @('Application', 'ExternalScript'))
 }
 
 function Test-HarnessRequirementInstalled([string]$RootDir, $Requirement) {
@@ -316,7 +316,7 @@ function Get-HarnessEnvironmentReadiness([string]$RootDir, [switch]$Repair) {
     # Known errors that name a repair the profile does not declare would stop a run
     # instead of repairing it; surface them at planning time.
     $undeclared = @(Get-HarnessKnownErrorCatalog $RootDir | Where-Object { $null -ne $_.repair -and -not $config.repairs.ContainsKey($_.repair) } | ForEach-Object { $_.repair } | Select-Object -Unique)
-    $blocking = @($items | Where-Object { $_.state -in @('missing','needs_decision','repair_failed','repairable') })
+    $blocking = @($items | Where-Object { $_.state -in @('missing', 'needs_decision', 'repair_failed', 'repairable') })
     $status = if ($blocking.Count -gt 0) {
         'blocked'
     } elseif (-not $config.declared -or @($config.requirements).Count -eq 0) {

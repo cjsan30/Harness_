@@ -221,12 +221,12 @@ $doneFailCount = 0
 if (Test-Path -LiteralPath $assignmentsRoot) {
     $inboxCount = @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]inbox[/\\]" }).Count
     $inProgressCount = @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]in_progress[/\\]" }).Count
-    foreach($file in @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]done[/\\].*__pass\.md$" })) {
+    foreach ($file in @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]done[/\\].*__pass\.md$" })) {
         try {
-            $owner=Split-Path -Leaf (Split-Path -Parent $file.DirectoryName)
-            Assert-AssignmentCompletionEvidence $rootDir $owner ($file.BaseName -replace '__pass$','') ([IO.File]::ReadAllText($file.FullName)) | Out-Null
+            $owner = Split-Path -Leaf (Split-Path -Parent $file.DirectoryName)
+            Assert-AssignmentCompletionEvidence $rootDir $owner ($file.BaseName -replace '__pass$', '') ([IO.File]::ReadAllText($file.FullName)) | Out-Null
             $donePassCount++
-        } catch {$doneUnverifiedCount++}
+        } catch { $doneUnverifiedCount++ }
     }
     $doneFailCount = @(Get-ChildItem -LiteralPath $assignmentsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "[/\\]done[/\\].*__fail\.md$" }).Count
 }
@@ -360,11 +360,11 @@ if (Test-Path -LiteralPath $intakeReviewPath) {
     }
 }
 
-if($doneUnverifiedCount -gt 0){
-    $overallStatus='needs_recovery';$phase='validation_unverified';$userActionRequired=$true
+if ($doneUnverifiedCount -gt 0) {
+    $overallStatus = 'needs_recovery'; $phase = 'validation_unverified'; $userActionRequired = $true
     Add-TextItem -List $blocking -Value 'completed assignments have missing, stale or invalid execution evidence'
     Add-TextItem -List $nextActions -Value 'inspect evidence and explicitly revalidate the completed assignment; automatic promotion is blocked'
-    $nextCommand=''
+    $nextCommand = ''
 }
 $statusObject = [pscustomobject]@{
     status = $overallStatus

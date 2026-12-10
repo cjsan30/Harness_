@@ -1,11 +1,11 @@
 param([switch]$Json)
-$ErrorActionPreference='Stop'
+$ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
-$root=Get-HarnessRoot $PSScriptRoot
-$lease=Acquire-HarnessLock (Get-HarnessLockRoot $root) 'execution_budget'
+$root = Get-HarnessRoot $PSScriptRoot
+$lease = Acquire-HarnessLock (Get-HarnessLockRoot $root) 'execution_budget'
 if ($null -eq $lease) { throw 'execution accounting is busy; retry report' }
 try {
-    $records=@(Read-HarnessUsageRecords $root)
+    $records = @(Read-HarnessUsageRecords $root)
     $report = [pscustomobject]@{
         scope = 'all retained Harness invocations in this project'
         policy = (Get-HarnessExecutionPolicy $root)
