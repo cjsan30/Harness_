@@ -15,9 +15,9 @@ function Assert-Rejected([scriptblock]$Body, [string]$Message) {
     Assert-True $rejected $Message
 }
 function Test-Case([string]$Name, [scriptblock]$Body) {
-    try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
+    try { & $Body; $results.Add(@{ name = $Name; passed = $true }); Write-Output "PASS $Name" }
     catch {
-        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        $results.Add(@{ name = $Name; passed = $false; error = $_.Exception.Message })
         Write-Output "FAIL $Name : $($_.Exception.Message)"
     }
 }
@@ -76,10 +76,10 @@ try {
         $previous = $env:CODEX_HARNESS_ROOT
         try {
             $env:CODEX_HARNESS_ROOT = $fixture
-            $r = Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'claim_assignment.ps1') @('-Agent','tester','-AssignmentId','task') -AllowFailure
+            $r = Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'claim_assignment.ps1') @('-Agent', 'tester', '-AssignmentId', 'task') -AllowFailure
             Assert-True $r.Success $r.Output
             Assert-True ([IO.File]::ReadAllText((Join-Path $dirs.InProgress 'task.md')).Contains($unicode)) 'claim corrupted UTF-8'
-            $r = Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'complete_assignment.ps1') @('-Agent','tester','-AssignmentId','task','-Result','fail') -AllowFailure
+            $r = Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'complete_assignment.ps1') @('-Agent', 'tester', '-AssignmentId', 'task', '-Result', 'fail') -AllowFailure
             Assert-True $r.Success $r.Output
             Assert-True ([IO.File]::ReadAllText((Join-Path $dirs.Done 'task__fail.md')).Contains($unicode)) 'completion corrupted UTF-8'
         } finally { $env:CODEX_HARNESS_ROOT = $previous }

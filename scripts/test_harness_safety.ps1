@@ -12,9 +12,9 @@ Ensure-HarnessDirectory $testRoot
 $results = New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
-    try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
+    try { & $Body; $results.Add(@{ name = $Name; passed = $true }); Write-Output "PASS $Name" }
     catch {
-        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        $results.Add(@{ name = $Name; passed = $false; error = $_.Exception.Message })
         Write-Output "FAIL $Name : $($_.Exception.Message)"
     }
 }
@@ -135,7 +135,7 @@ try {
         Write-FixtureState
         $loaded = Get-GitWorkflowState $fixture
         $concurrent = [IO.File]::ReadAllText($statePath) | ConvertFrom-Json
-        $concurrent.approvals += [pscustomobject]@{id='other-writer'}
+        $concurrent.approvals += [pscustomobject]@{ id = 'other-writer' }
         Write-Utf8File $statePath ($concurrent | ConvertTo-Json -Depth 10)
         $rejected = $false
         try { Save-GitWorkflowState $fixture $loaded | Out-Null } catch { $rejected = $true }
@@ -367,7 +367,7 @@ exit 1
         $file = Join-Path $testRoot 'atomic/state.json'
         Write-Utf8File $file '{"value":"first"}'
         $unicode = ([string][char]0xD55C) + [char]0xAE00 + ' second'
-        Write-Utf8File $file (@{value=$unicode} | ConvertTo-Json)
+        Write-Utf8File $file (@{ value = $unicode } | ConvertTo-Json)
         Assert-True (([IO.File]::ReadAllText($file) | ConvertFrom-Json).value -eq $unicode) 'JSON damaged'
         Assert-True (@(Get-ChildItem -LiteralPath (Split-Path -Parent $file) -File).Count -eq 1) 'temporary files leaked'
     }

@@ -146,7 +146,7 @@ if ([string]::IsNullOrWhiteSpace($profilePath)) {
 } else {
     try {
         $profile = Get-ProjectProfile -RootDir $rootDir
-        $null=Get-HarnessConfiguredProvider $rootDir
+        $null = Get-HarnessConfiguredProvider $rootDir
         Get-HarnessExecutionPolicy $rootDir | Out-Null
     } catch {
         Add-Issue ("failed to parse project profile: " + $_.Exception.Message)

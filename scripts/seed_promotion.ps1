@@ -76,7 +76,7 @@ function Finalize-FeatureBranchForSeedAssignment {
     )
 
     if (Test-AssignmentWorkerUnsettled $Run.RootDir $AssignmentId) { throw 'unresolved worker prevents feature finalization' }
-    $completionFile=Join-Path (Get-AssignmentDirectories $Run.RootDir $Owner).Done ($AssignmentId+'__pass.md')
+    $completionFile = Join-Path (Get-AssignmentDirectories $Run.RootDir $Owner).Done ($AssignmentId + '__pass.md')
     Assert-AssignmentCompletionEvidence $Run.RootDir $Owner $AssignmentId ([IO.File]::ReadAllText($completionFile)) | Out-Null
     $worktreeContext = Ensure-GitAssignmentWorktree -RootDir $Run.RootDir -Owner $Owner -AssignmentId $AssignmentId
     $worktreePath = $worktreeContext.WorktreePath
@@ -120,7 +120,7 @@ function Finalize-FeatureBranchForSeedAssignment {
 
     # Staging/committing changes the evidence binding even when bytes are the
     # same. Execute validation again against the final committed candidate.
-    Invoke-HarnessScript -Run $Run -ScriptName 'complete_assignment.ps1' -Arguments @('-Agent',$Owner,'-AssignmentId',$AssignmentId,'-Result','pass','-Revalidate') -GitWorkspaceRoot $worktreePath | Out-Null
+    Invoke-HarnessScript -Run $Run -ScriptName 'complete_assignment.ps1' -Arguments @('-Agent', $Owner, '-AssignmentId', $AssignmentId, '-Result', 'pass', '-Revalidate') -GitWorkspaceRoot $worktreePath | Out-Null
     return $worktreePath
 }
 
@@ -138,7 +138,7 @@ function Merge-FeatureBranchIntoDev {
 
     $featureWorktree = Finalize-FeatureBranchForSeedAssignment -Run $Run -Owner $Owner -AssignmentId $AssignmentId -FeatureBranch $FeatureBranch
     Invoke-HarnessScript -Run $Run -ScriptName "run_git_gate.ps1" -Arguments @("-Stage", "integration", "-RepositoryRoot", $Run.RootDir) -GitWorkspaceRoot $featureWorktree | Out-Null
-    Assert-AssignmentCompletionEvidence $Run.RootDir $Owner $AssignmentId ([IO.File]::ReadAllText((Join-Path (Get-AssignmentDirectories $Run.RootDir $Owner).Done ($AssignmentId+'__pass.md')))) | Out-Null
+    Assert-AssignmentCompletionEvidence $Run.RootDir $Owner $AssignmentId ([IO.File]::ReadAllText((Join-Path (Get-AssignmentDirectories $Run.RootDir $Owner).Done ($AssignmentId + '__pass.md')))) | Out-Null
     Invoke-HarnessScript -Run $Run -ScriptName "authorize_branch_promotion.ps1" -Arguments @("-SourceBranch", $FeatureBranch, "-TargetBranch", $Run.GitConfig.DevBranch, "-AuthorizedBy", "seed-handoff", "-RepositoryRoot", $Run.RootDir) | Out-Null
 
     $devWorktreePath = Get-GitManagedWorktreePath -RootDir $Run.RootDir -Category "system" -Token "dev"

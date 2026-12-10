@@ -57,7 +57,7 @@ function Acquire-HarnessLock {
             heartbeat_at = [DateTime]::UtcNow.ToString('o')
         }
         Write-Utf8File (Join-Path $lockPath 'lock.meta') ($metadata | ConvertTo-Json)
-        $script:HarnessOwnedLocks.Add($lockPath, @{Handle=$lease; Metadata=$metadata})
+        $script:HarnessOwnedLocks.Add($lockPath, @{ Handle = $lease; Metadata = $metadata })
         return (New-Object PortableHarness.LockLease($lockPath, $metadata.owner_id))
     } catch { $lease.Dispose(); throw }
 }

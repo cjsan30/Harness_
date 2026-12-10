@@ -41,8 +41,8 @@ function Get-ExistingSeedAssignmentState {
 
         $result = Get-MarkdownValue -Content $content -Key "result"
         if ($result -eq "pass" -and $null -eq $passed) {
-            $evidenceOwner=Split-Path -Leaf (Split-Path -Parent $file.DirectoryName)
-            $evidenceId=$file.BaseName -replace '__pass$',''
+            $evidenceOwner = Split-Path -Leaf (Split-Path -Parent $file.DirectoryName)
+            $evidenceId = $file.BaseName -replace '__pass$', ''
             Assert-AssignmentCompletionEvidence $Run.RootDir $evidenceOwner $evidenceId ([IO.File]::ReadAllText($file.FullName)) | Out-Null
             $passed = $file
         } elseif ($result -eq "fail" -and $null -eq $failed) {
@@ -93,7 +93,7 @@ function Get-AssignmentLifecycleRecord {
 
     if ($null -ne $doneFile) {
         $doneContent = Get-Content -Encoding UTF8 -LiteralPath $doneFile.FullName
-        if((Get-MarkdownValue $doneContent 'result') -eq 'pass'){
+        if ((Get-MarkdownValue $doneContent 'result') -eq 'pass') {
             Assert-AssignmentCompletionEvidence $Run.RootDir $Owner $AssignmentId ([IO.File]::ReadAllText($doneFile.FullName)) | Out-Null
         }
         return [pscustomobject]@{
