@@ -2,7 +2,9 @@ param([string]$OutputDirectory = "")
 
 $ErrorActionPreference = 'Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 . (Join-Path $PSScriptRoot 'git_workflow_common.ps1')
 $engineRoot = Split-Path -Parent $PSScriptRoot
@@ -13,7 +15,10 @@ $results = New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    catch {
+        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
 function Run-Child([string]$File, [object[]]$Arguments = @()) {
     Invoke-HarnessPowerShellFile -FilePath $File -Arguments $Arguments -AllowFailure
@@ -78,9 +83,30 @@ try {
     $head = (Invoke-HarnessProcess git @('-C', $fixture, 'rev-parse', 'HEAD')).Output.Trim()
     $tree = (Invoke-HarnessProcess git @('-C', $fixture, 'rev-parse', 'HEAD^{tree}')).Output.Trim()
     $statePath = Join-Path $fixture 'harness/state/git_workflow/state.json'
-    $approval = @{id='approval-fixture'; source_branch='test/candidate'; source_head=$head; source_tree=$tree; target_branch='main'; repository_root=$fixture; stage='final'; status='approved'; requested_at='2026-01-01T00:00:00Z'}
+    $approval = @{
+        id = 'approval-fixture'
+        source_branch = 'test/candidate'
+        source_head = $head
+        source_tree = $tree
+        target_branch = 'main'
+        repository_root = $fixture
+        stage = 'final'
+        status = 'approved'
+        requested_at = '2026-01-01T00:00:00Z'
+    }
     function Write-FixtureState {
-        $state = @{version=1; approvals=@($approval); promotions=@(); validations=@(@{branch='test/candidate'; tree_hash=$tree; stage='final'; status='pass'; recorded_at='2026-01-01T00:00:00Z'})}
+        $state = @{
+            version = 1
+            approvals = @($approval)
+            promotions = @()
+            validations = @(@{
+                branch = 'test/candidate'
+                tree_hash = $tree
+                stage = 'final'
+                status = 'pass'
+                recorded_at = '2026-01-01T00:00:00Z'
+            })
+        }
         Write-Utf8File $statePath ($state | ConvertTo-Json -Depth 10)
     }
     Test-Case 'matching approval permits promotion' {
@@ -147,7 +173,15 @@ try {
     Ensure-HarnessDirectory $ghState
     $env:HARNESS_TEST_GH_STATE = $ghState
     $env:HARNESS_GH_PATH = Join-Path $testRoot 'fake-gh.ps1'
-    Write-Utf8File (Join-Path $ghState 'pr.json') (@{number=1; url='https://example.invalid/pr/1'; state='OPEN'; isDraft=$false; headRefName='test/candidate'; headRefOid=$head; baseRefName='main'} | ConvertTo-Json)
+    Write-Utf8File (Join-Path $ghState 'pr.json') (@{
+        number = 1
+        url = 'https://example.invalid/pr/1'
+        state = 'OPEN'
+        isDraft = $false
+        headRefName = 'test/candidate'
+        headRefOid = $head
+        baseRefName = 'main'
+    } | ConvertTo-Json)
     Write-Utf8File $env:HARNESS_GH_PATH @'
 if ($args[0] -eq 'pr' -and $args[1] -eq 'view') { Get-Content -Raw -LiteralPath (Join-Path $env:HARNESS_TEST_GH_STATE 'pr.json'); exit 0 }
 if ($args[0] -eq 'pr' -and $args[1] -eq 'checks') { '[{"name":"Harness CI","bucket":"pass"}]'; exit 0 }
@@ -210,7 +244,10 @@ exit 1
     # successful provider run was judged a failure.
     Test-Case 'masking keeps provider stream-json lines valid JSON' {
         $text = "| POST | /api/auth/login | {accessToken, tokenType: `"Bearer`", expiresIn} |`r`npassword: `"fixture-escaped-secret`"`r`nDB_PASSWORD=fixture-plain-in-json, api_key='fixture-single-quoted'"
-        $event = [ordered]@{ type = 'user'; message = [ordered]@{ role = 'user'; content = @([ordered]@{ type = 'tool_result'; content = $text }) } }
+        $event = [ordered]@{
+            type = 'user'
+            message = [ordered]@{ role = 'user'; content = @([ordered]@{ type = 'tool_result'; content = $text }) }
+        }
         $line = $event | ConvertTo-Json -Depth 8 -Compress
         $masked = Protect-HarnessSecretText $line
         $parsed = $null
@@ -321,7 +358,12 @@ exit 1
             $states = @($signals | ForEach-Object { Wait-Signal $_ })
             Assert-True (@($states | Where-Object { $_ -eq 'acquired' }).Count -eq 1) 'multiple or no lock owners'
             Assert-True (@($states | Where-Object { $_ -eq 'blocked' }).Count -eq 3) 'contending process did not fail closed'
-        } finally { foreach ($child in $children) { if (-not $child.HasExited) { $child.Kill(); $child.WaitForExit() }; $child.Dispose() } }
+        } finally {
+            foreach ($child in $children) {
+                if (-not $child.HasExited) { $child.Kill(); $child.WaitForExit() }
+                $child.Dispose()
+            }
+        }
     }
     Test-Case 'atomic overwrite preserves unicode and clears temporary files' {
         $file = Join-Path $testRoot 'atomic/state.json'

@@ -1,7 +1,9 @@
 param([string]$OutputDirectory = '')
 $ErrorActionPreference = 'Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $engineSource = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $engineSource '.test-output' }
@@ -22,18 +24,30 @@ function Find-GitBundledTool([string]$GitPath,[string]$Name){
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    catch {
+        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
-$oldRoot=$env:CODEX_HARNESS_ROOT; $oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT; $oldNotify=$env:HARNESS_NOTIFY_DISABLED; $oldCi=$env:HARNESS_CI_MODE; $oldPs=$env:CODEX_HARNESS_PWSH
+$oldRoot=$env:CODEX_HARNESS_ROOT
+$oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT
+$oldNotify=$env:HARNESS_NOTIFY_DISABLED
+$oldCi=$env:HARNESS_CI_MODE
+$oldPs=$env:CODEX_HARNESS_PWSH
 try {
-    $env:CODEX_HARNESS_ROOT=$null; $env:CODEX_GIT_WORKSPACE_ROOT=$null; $env:HARNESS_NOTIFY_DISABLED='1'; $env:HARNESS_CI_MODE='true'
+    $env:CODEX_HARNESS_ROOT=$null
+    $env:CODEX_GIT_WORKSPACE_ROOT=$null
+    $env:HARNESS_NOTIFY_DISABLED='1'
+    $env:HARNESS_CI_MODE='true'
     $env:CODEX_HARNESS_PWSH=(Get-HarnessPowerShellExecutable).Replace('\','/')
     foreach ($layout in @('standalone','nested')) {
         $unicode = [string][char]0xD55C + [char]0xAE00
         $fixture = Join-Path $testRoot "$layout $unicode [safe]"
         $engine = if ($layout -eq 'standalone') { $fixture } else { Join-Path $fixture 'harness' }
         Ensure-HarnessDirectory $engine
-        foreach ($dir in @('scripts','configs','docs','githooks','project')) { Copy-Item -LiteralPath (Join-Path $engineSource $dir) -Destination (Join-Path $engine $dir) -Recurse }
+        foreach ($dir in @('scripts','configs','docs','githooks','project')) {
+            Copy-Item -LiteralPath (Join-Path $engineSource $dir) -Destination (Join-Path $engine $dir) -Recurse
+        }
         Copy-Item -LiteralPath (Join-Path $engineSource 'AGENT.md') -Destination (Join-Path $engine 'AGENT.md')
         Test-Case "$layout root discovery before Git init" {
             Assert-True ((Get-HarnessRoot (Join-Path $engine 'scripts')) -eq $fixture) 'root escaped fixture'
@@ -47,7 +61,11 @@ try {
             Assert-True (Test-Path -LiteralPath $path) 'profile written to wrong layout'
             $profile=[IO.File]::ReadAllText($path)|ConvertFrom-Json
             Assert-True ($profile.project.summary.Contains('harness/scripts/custom')) 'requirements rewritten'
-            $expected=if($layout -eq 'standalone'){'scripts/run_harness_cycle.ps1'}else{'harness/scripts/run_harness_cycle.ps1'}
+            $expected = if ($layout -eq 'standalone') {
+                'scripts/run_harness_cycle.ps1'
+            } else {
+                'harness/scripts/run_harness_cycle.ps1'
+            }
             Assert-True ($profile.commands.full_cycle -eq "pwsh -NoProfile -File $expected") 'default cycle command has wrong prefix'
             Assert-True ((Get-HarnessLockRoot $fixture) -eq (Join-Path $engine 'state/locks')) 'lock path has wrong layout'
             foreach($property in $profile.commands.PSObject.Properties){$property.Value='git --version'}
@@ -72,7 +90,11 @@ try {
             Assert-True $r.Success $r.Output
             Assert-True (Test-Path -LiteralPath (Join-Path $engine 'reports/latest_report.md')) 'report written outside engine layout'
             $shellCommand=Get-Command 'sh' -ErrorAction SilentlyContinue
-            $shellPath=if($null -ne $shellCommand){$shellCommand.Source}else{Find-GitBundledTool (Get-Command git).Source 'sh.exe'}
+            $shellPath = if ($null -ne $shellCommand) {
+                $shellCommand.Source
+            } else {
+                Find-GitBundledTool (Get-Command git).Source 'sh.exe'
+            }
             Assert-True (Test-Path -LiteralPath $shellPath) 'POSIX shell unavailable for cycle test'
             $r=Invoke-HarnessProcess $shellPath @((Join-Path $engine 'scripts/run_harness_cycle.sh').Replace('\','/'),'--skip-retry-prompt') -WorkingDirectory $fixture -AllowFailure
             Assert-True $r.Success ("shell cycle: " + $r.Output)
@@ -118,7 +140,11 @@ $global:LASTEXITCODE=0
                 $prompt=[IO.File]::ReadAllText((Join-Path $engine 'reports/agent_runs/layout-task__prompt.md'))
                 Assert-True ($prompt.Contains('Preserve harness/scripts/custom')) 'task text was rewritten'
                 Assert-True ($prompt.Contains($unicode)) 'UTF-8 packet text was corrupted'
-                $completePath=if($layout -eq 'standalone'){'scripts/complete_assignment.ps1'}else{'harness/scripts/complete_assignment.ps1'}
+                $completePath = if ($layout -eq 'standalone') {
+                    'scripts/complete_assignment.ps1'
+                } else {
+                    'harness/scripts/complete_assignment.ps1'
+                }
                 Assert-True ($prompt.Contains("-File $completePath")) 'wrong completion command'
                 $profilePath=Join-Path $engine 'project/configs/project_profile.json'
                 $profile=[IO.File]::ReadAllText($profilePath)|ConvertFrom-Json
@@ -139,7 +165,8 @@ $global:LASTEXITCODE=0
         Write-Utf8File (Join-Path $fixture 'harness/scripts/harness_common.ps1') '# marker'
         $blocked=$false; try { Get-HarnessEngineRoot $fixture | Out-Null } catch { $blocked=$true }
         Assert-True $blocked 'ambiguous engine selected'
-        $blocked=$false; try { Resolve-HarnessEnginePath $engineSource 'harness/../../escape' | Out-Null } catch { $blocked=$true }
+        $blocked=$false
+        try { Resolve-HarnessEnginePath $engineSource 'harness/../../escape' | Out-Null } catch { $blocked=$true }
         Assert-True $blocked 'path escaped root'
     }
     Test-Case 'invariant table names existing regression cases' {
@@ -160,10 +187,16 @@ $global:LASTEXITCODE=0
             $counts[$section]++
         }
         Assert-True ($missing.Count -eq 0) ("invariant table names missing cases: "+($missing -join '; '))
-        foreach($number in 1..10){Assert-True ($counts.ContainsKey("I$number") -and $counts["I$number"] -gt 0) "invariant I$number lists no regression case"}
+        foreach($number in 1..10){
+            Assert-True ($counts.ContainsKey("I$number") -and $counts["I$number"] -gt 0) "invariant I$number lists no regression case"
+        }
     }
 } finally {
-    $env:CODEX_HARNESS_ROOT=$oldRoot; $env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace; $env:HARNESS_NOTIFY_DISABLED=$oldNotify; $env:HARNESS_CI_MODE=$oldCi; $env:CODEX_HARNESS_PWSH=$oldPs
+    $env:CODEX_HARNESS_ROOT=$oldRoot
+    $env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace
+    $env:HARNESS_NOTIFY_DISABLED=$oldNotify
+    $env:HARNESS_CI_MODE=$oldCi
+    $env:CODEX_HARNESS_PWSH=$oldPs
     Write-Utf8File (Join-Path $testRoot 'results.json') ($results.ToArray()|ConvertTo-Json -Depth 5)
 }
 $failed=@($results|Where-Object {-not $_.passed}).Count

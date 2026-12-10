@@ -1,22 +1,43 @@
 param([string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $source=Split-Path -Parent $PSScriptRoot
 if(-not $OutputDirectory){$OutputDirectory=Join-Path $source '.test-output'}
 $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'));Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
-function Reject([scriptblock]$Body){$blocked=$false;try{& $Body|Out-Null}catch{$blocked=$true};Assert-True $blocked 'expected rejection'}
-function Case([string]$Kind,[string]$Name,[scriptblock]$Body){try{& $Body;$results.Add(@{kind=$Kind;name=$Name;passed=$true});Write-Output "PASS [$Kind] $Name"}catch{$results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"}}
+function Reject([scriptblock]$Body) {
+    $blocked=$false
+    try{& $Body|Out-Null}catch{$blocked=$true}
+    Assert-True $blocked 'expected rejection'
+}
+function Case([string]$Kind,[string]$Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{kind=$Kind;name=$Name;passed=$true})
+        Write-Output "PASS [$Kind] $Name"
+    } catch {
+        $results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"
+    }
+}
 function Fixture($Profile=@{}){
     $root=Join-Path $testRoot ('provider [safe] '+[Guid]::NewGuid().ToString('N'))
     Write-Utf8File (Join-Path $root 'harness/project/configs/project_profile.json') ($Profile|ConvertTo-Json -Depth 10)
     return $root
 }
 function Record {
-    return [pscustomobject]@{invocation_id=[Guid]::NewGuid().ToString('N');owner='tester';assignment_id='task';arguments=@();provider_contract=[pscustomobject]@{version=1;provider='codex';requested_model='fixture-model'}}
+    return [pscustomobject]@{
+        invocation_id = [Guid]::NewGuid().ToString('N')
+        owner = 'tester'
+        assignment_id = 'task'
+        arguments = @()
+        provider_contract = [pscustomobject]@{version=1;provider='codex';requested_model='fixture-model'}
+    }
 }
 function Log([string]$Root,[string]$Body){$path=Join-Path $Root 'events.log';Write-Utf8File $path $Body;return $path}
 $valid='{"type":"turn.started"}'+"`n"+'{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":20}}'
@@ -29,13 +50,17 @@ Case unit 'legacy profile and worker retain Codex identity without inferred bill
 Case unit 'adapter builds the existing restricted Codex arguments' {
     $root=Fixture;$fake=Join-Path $root 'fake.ps1';Write-Utf8File $fake 'throw "must not execute during planning"'
     $old=$env:HARNESS_CODEX_PATH
-    try{$env:HARNESS_CODEX_PATH=$fake;$p=New-HarnessProviderLaunch 'codex' $root (Join-Path $root 'message.txt') 'fixture-model' -Ephemeral
+    try{$env:HARNESS_CODEX_PATH=$fake
+    $p=New-HarnessProviderLaunch 'codex' $root (Join-Path $root 'message.txt') 'fixture-model' -Ephemeral
         Assert-True ($p.executable -eq $fake -and $p.arguments[0] -eq 'exec' -and $p.arguments -contains 'workspace-write' -and $p.arguments -contains '--json' -and $p.arguments -contains '--ephemeral' -and $p.arguments -notcontains '--dangerously-bypass-approvals-and-sandbox' -and $p.input_mode -eq 'stdin') 'wrong launch contract'
         $blank=New-HarnessProviderLaunch 'codex' $root (Join-Path $root 'message.txt') '   '
         Assert-True ($null -eq $blank.contract.requested_model -and $blank.arguments -notcontains '-m') 'blank model was recorded as requested'
     }finally{$env:HARNESS_CODEX_PATH=$old}
 }
-foreach($selection in @(@{version=1;name='unsupported'},@{version=99;name='codex'},@{version='1';name='codex'},@{version=1;name='codex';adapter='evil.ps1'},$null)){
+foreach($selection in @(@{
+    version = 1
+    name = 'unsupported'
+},@{version=99;name='codex'},@{version='1';name='codex'},@{version=1;name='codex';adapter='evil.ps1'},$null)){
     Case security ('unsupported selection rejected: '+($selection|ConvertTo-Json -Compress)) {
         $root=Fixture @{worker_provider=$selection}
         Reject {Get-HarnessConfiguredProvider $root}
@@ -44,7 +69,12 @@ foreach($selection in @(@{version=1;name='unsupported'},@{version=99;name='codex
 }
 Case security 'missing explicit executable cannot fall back to installed Codex' {
     $old=$env:HARNESS_CODEX_PATH
-    try{$env:HARNESS_CODEX_PATH=Join-Path $testRoot 'nonexistent.exe';Reject {New-HarnessProviderLaunch 'codex' $testRoot 'out.txt' ''}}finally{$env:HARNESS_CODEX_PATH=$old}
+    try {
+        $env:HARNESS_CODEX_PATH=Join-Path $testRoot 'nonexistent.exe'
+        Reject {New-HarnessProviderLaunch 'codex' $testRoot 'out.txt' ''}
+    } finally {
+        $env:HARNESS_CODEX_PATH=$old
+    }
 }
 foreach($mode in @('completed','plain','provider_error','process_exit')){
     Case unit ("normalized result separates process response and usage: $mode") {
@@ -91,7 +121,9 @@ Case security 'ledger result cannot disagree with charged usage' {
 foreach($mode in @('normal','reported_failure')){
     Case integration ("real worker host and completion proof: $mode") {
         $root=Fixture ([IO.File]::ReadAllText((Join-Path $source 'configs/project_profile.template.json'))|ConvertFrom-Json)
-        foreach($dir in @('scripts','configs')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $root ('harness/'+$dir)) -Recurse}
+        foreach($dir in @('scripts','configs')){
+            Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $root ('harness/'+$dir)) -Recurse
+        }
         Invoke-HarnessProcess git @('init','-b','main',$root)|Out-Null
         Write-Utf8File (Join-Path $root 'baseline.txt') 'fixture'
         Invoke-HarnessProcess git @('-C',$root,'add','baseline.txt')|Out-Null
@@ -123,14 +155,20 @@ $global:LASTEXITCODE=0
                 Reject {Assert-AssignmentCompletionEvidence $root 'tester' 'task' ([IO.File]::ReadAllText((Join-Path $dirs.Done 'task__pass.md')))}
                 Reject {Repair-AssignmentWorkerExit $root 'tester' 'task'}
             }
-        }finally{$env:CODEX_HARNESS_ROOT=$oldRoot;$env:HARNESS_CODEX_PATH=$oldPath;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace}
+        }finally{
+            $env:CODEX_HARNESS_ROOT=$oldRoot
+            $env:HARNESS_CODEX_PATH=$oldPath
+            $env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace
+        }
     }
 }
 Case integration 'worker exceeding max_invocation_seconds is stopped and recorded as a failed exit' {
     $profile=[IO.File]::ReadAllText((Join-Path $source 'configs/project_profile.template.json'))|ConvertFrom-Json
     $profile.execution_policy.max_invocation_seconds=3
     $root=Fixture $profile
-    foreach($dir in @('scripts','configs')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $root ('harness/'+$dir)) -Recurse}
+    foreach($dir in @('scripts','configs')){
+        Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $root ('harness/'+$dir)) -Recurse
+    }
     Invoke-HarnessProcess git @('init','-b','main',$root)|Out-Null
     Write-Utf8File (Join-Path $root 'baseline.txt') 'fixture'
     Invoke-HarnessProcess git @('-C',$root,'add','baseline.txt')|Out-Null
@@ -159,7 +197,8 @@ $global:LASTEXITCODE=0
     # I10: the watchdog stops only the provider tree. A process outside that tree,
     # started by the caller, must survive the timeout.
     $bystanderInfo=New-Object Diagnostics.ProcessStartInfo
-    $bystanderInfo.FileName=Get-HarnessPowerShellExecutable;$bystanderInfo.Arguments='-NoProfile -Command "Start-Sleep -Seconds 120"'
+    $bystanderInfo.FileName=Get-HarnessPowerShellExecutable
+    $bystanderInfo.Arguments='-NoProfile -Command "Start-Sleep -Seconds 120"'
     $bystanderInfo.UseShellExecute=$false;$bystanderInfo.CreateNoWindow=$true
     $bystander=[Diagnostics.Process]::Start($bystanderInfo)
     try{

@@ -1,7 +1,9 @@
 param([string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $engine=Split-Path -Parent $PSScriptRoot
 if(-not $OutputDirectory){$OutputDirectory=Join-Path $engine '.test-output'}
@@ -9,8 +11,21 @@ $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'))
 Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
-function Assert-Rejected([scriptblock]$Body){$rejected=$false;try{& $Body | Out-Null}catch{$rejected=$true};Assert-True $rejected 'operation should have been rejected'}
-function Test-Case([string]$Name,[scriptblock]$Body){try{& $Body;$results.Add(@{name=$Name;passed=$true});Write-Output "PASS $Name"}catch{$results.Add(@{name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL $Name : $($_.Exception.Message)"}}
+function Assert-Rejected([scriptblock]$Body) {
+    $rejected=$false
+    try{& $Body | Out-Null}catch{$rejected=$true}
+    Assert-True $rejected 'operation should have been rejected'
+}
+function Test-Case([string]$Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{name=$Name;passed=$true})
+        Write-Output "PASS $Name"
+    } catch {
+        $results.Add(@{name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
+}
 function New-Fixture($Policy=@{}){
     $root=Join-Path $testRoot ([Guid]::NewGuid().ToString('N'))
     $profile=[pscustomobject]@{execution_policy=[pscustomobject]$Policy}
@@ -18,7 +33,12 @@ function New-Fixture($Policy=@{}){
     return $root
 }
 function New-Record([string]$Id='task'){
-    return [pscustomobject]@{invocation_id=[Guid]::NewGuid().ToString('N');assignment_id=$Id;owner='tester';arguments=@('exec','--json','-m','fixture-model')}
+    return [pscustomobject]@{
+        invocation_id = [Guid]::NewGuid().ToString('N')
+        assignment_id = $Id
+        owner = 'tester'
+        arguments = @('exec','--json','-m','fixture-model')
+    }
 }
 function Write-UsageLog([string]$Root,[string]$Body='{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":40,"output_tokens":20}}'){
     $path=Join-Path $Root 'events.log'
@@ -45,7 +65,11 @@ Test-Case 'nonzero exit and truncated following turn invalidate complete account
     Assert-True ((Get-CodexUsageFromLog $log 0).status -eq 'unknown') 'truncated turn trusted'
 }
 Test-Case 'zero and malformed policy fail closed before reservation' {
-    foreach($policy in @(@{max_invocations=0},@{max_invocations=-1},@{max_invocations='2'},@{max_total_tokens=$true},@{max_total_token=1},@{billing_mode='free'})){
+    foreach($policy in @(@{
+        max_invocations = 0
+    },@{
+        max_invocations = -1
+    },@{max_invocations='2'},@{max_total_tokens=$true},@{max_total_token=1},@{billing_mode='free'})){
         $root=New-Fixture $policy;Assert-Rejected {New-HarnessUsageReservation $root (New-Record)}
         Assert-True (@(Read-HarnessUsageRecords $root).Count -eq 0) 'denied reservation persisted'
     }
@@ -136,7 +160,12 @@ try{New-HarnessUsageReservation $Root $record;Write-Utf8File $Result 'reserved'}
         foreach($process in $children){Assert-True ($process.WaitForExit(20000)) 'child did not finish'}
         $answers=@(1..2|ForEach-Object{[IO.File]::ReadAllText((Join-Path $root "$_.result")).Trim()})
         Assert-True (@($answers|Where-Object{$_ -eq 'reserved'}).Count -eq 1 -and @(Read-HarnessUsageRecords $root).Count -eq 1) 'last launch was overbooked'
-    }finally{foreach($process in $children){if(-not $process.HasExited){$process.Kill();$process.WaitForExit()};$process.Dispose()}}
+    }finally{
+        foreach($process in $children){
+            if(-not $process.HasExited){$process.Kill();$process.WaitForExit()}
+            $process.Dispose()
+        }
+    }
 }
 Write-Utf8File (Join-Path $testRoot 'results.json') ($results.ToArray()|ConvertTo-Json -Depth 5)
 $failed=@($results|Where-Object{-not $_.passed}).Count

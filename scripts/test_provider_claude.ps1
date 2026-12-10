@@ -1,27 +1,54 @@
 param([string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $source=Split-Path -Parent $PSScriptRoot
 if(-not $OutputDirectory){$OutputDirectory=Join-Path $source '.test-output'}
 $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'));Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
-function Reject([scriptblock]$Body){$blocked=$false;try{& $Body|Out-Null}catch{$blocked=$true};Assert-True $blocked 'expected rejection'}
-function Case([string]$Kind,[string]$Name,[scriptblock]$Body){try{& $Body;$results.Add(@{kind=$Kind;name=$Name;passed=$true});Write-Output "PASS [$Kind] $Name"}catch{$results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"}}
+function Reject([scriptblock]$Body) {
+    $blocked=$false
+    try{& $Body|Out-Null}catch{$blocked=$true}
+    Assert-True $blocked 'expected rejection'
+}
+function Case([string]$Kind,[string]$Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{kind=$Kind;name=$Name;passed=$true})
+        Write-Output "PASS [$Kind] $Name"
+    } catch {
+        $results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"
+    }
+}
 function Fixture($Profile=@{}){
     $root=Join-Path $testRoot ('claude [safe] '+[Guid]::NewGuid().ToString('N'))
     Write-Utf8File (Join-Path $root 'harness/project/configs/project_profile.json') ($Profile|ConvertTo-Json -Depth 20)
     return $root
 }
 function Record([string]$Provider='claude'){
-    return [pscustomobject]@{invocation_id=[Guid]::NewGuid().ToString('N');owner='tester';assignment_id='task';arguments=@();provider_contract=[pscustomobject]@{version=1;provider=$Provider;requested_model='fixture-model'}}
+    return [pscustomobject]@{
+        invocation_id = [Guid]::NewGuid().ToString('N')
+        owner = 'tester'
+        assignment_id = 'task'
+        arguments = @()
+        provider_contract = [pscustomobject]@{version=1;provider=$Provider;requested_model='fixture-model'}
+    }
 }
-function Log([string]$Body){$path=Join-Path $testRoot ([Guid]::NewGuid().ToString('N')+'.log');Write-Utf8File $path $Body;return $path}
+function Log([string]$Body) {
+    $path=Join-Path $testRoot ([Guid]::NewGuid().ToString('N')+'.log')
+    Write-Utf8File $path $Body
+    return $path
+}
 $valid='{"type":"result","subtype":"success","is_error":false,"session_id":"fixture-session","num_turns":3,"result":"done","usage":{"input_tokens":10,"cache_read_input_tokens":40,"cache_creation_input_tokens":50,"output_tokens":20},"permission_denials":[]}'
 Case unit 'profile selects Claude and absent selection still selects Codex' {
-    Assert-True ((Get-HarnessConfiguredProvider (Fixture @{worker_provider=@{version=1;name='claude'}})) -ceq 'claude') 'Claude not selected'
+    Assert-True ((Get-HarnessConfiguredProvider (Fixture @{
+        worker_provider = @{version=1;name='claude'}
+    })) -ceq 'claude') 'Claude not selected'
     Assert-True ((Get-HarnessConfiguredProvider (Fixture)) -ceq 'codex') 'legacy selection changed'
 }
 Case security 'launch preserves literal model and denies permission bypass without executing' {
@@ -39,7 +66,11 @@ Case security 'launch preserves literal model and denies permission bypass witho
 }
 Case security 'missing Claude never falls back to Codex' {
     $old=$env:HARNESS_CLAUDE_PATH;$oldCodex=$env:HARNESS_CODEX_PATH
-    try{$env:HARNESS_CLAUDE_PATH=Join-Path $testRoot 'missing.exe';$env:HARNESS_CODEX_PATH=(Get-HarnessPowerShellExecutable);Reject {New-HarnessProviderLaunch 'claude' $testRoot 'unused.txt' ''}}
+    try{
+        $env:HARNESS_CLAUDE_PATH=Join-Path $testRoot 'missing.exe'
+        $env:HARNESS_CODEX_PATH=(Get-HarnessPowerShellExecutable)
+        Reject {New-HarnessProviderLaunch 'claude' $testRoot 'unused.txt' ''}
+    }
     finally{$env:HARNESS_CLAUDE_PATH=$old;$env:HARNESS_CODEX_PATH=$oldCodex}
 }
 Case unit 'aggregate includes cache creation and cache reads exactly once' {
@@ -132,7 +163,10 @@ Case security 'cross-provider result substitution preserves original reservation
     Assert-True (@(Read-HarnessUsageRecords $root)[0].status -eq 'reserved') 'reservation lost'
 }
 Case integration 'native stdin and stdout preserve UTF-8 through the real worker host' {
-    $root=Fixture;$fake=Join-Path $root 'native.ps1';$prompt=Join-Path $root 'prompt.txt';$log=Join-Path $root 'native.log'
+    $root=Fixture
+    $fake=Join-Path $root 'native.ps1'
+    $prompt=Join-Path $root 'prompt.txt'
+    $log=Join-Path $root 'native.log'
     $unicode=[string][char]0xD55C+[char]0xAE00
     Write-Utf8File $prompt $unicode
     $body=@'
@@ -163,7 +197,9 @@ foreach($layout in @('standalone','nested')){
             $root=Join-Path $testRoot ("$layout $unicode [safe] "+[Guid]::NewGuid().ToString('N'))
             $engine=if($layout -eq 'standalone'){$root}else{Join-Path $root 'harness'}
             Ensure-HarnessDirectory $engine
-            foreach($dir in @('scripts','configs')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse}
+            foreach($dir in @('scripts','configs')){
+                Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse
+            }
             $profile=[IO.File]::ReadAllText((Join-Path $source 'configs/project_profile.template.json'))|ConvertFrom-Json
             $profile.worker_provider.name='claude'
             Write-Utf8File (Join-Path $engine 'project/configs/project_profile.json') ($profile|ConvertTo-Json -Depth 20)
@@ -191,7 +227,9 @@ $global:LASTEXITCODE=0
             if($mode -eq 'denied'){$body+="`n'"+$valid.Replace('"permission_denials":[]','"permission_denials":[{"tool_name":"Bash","tool_input":{"command":"ls ../../assignments"}}]')+"'"}
             if($mode -eq 'reported_failure'){$body+="`n'"+'{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["fake-secret"]}'+"'"}
             Write-Utf8File $fake $body
-            $oldRoot=$env:CODEX_HARNESS_ROOT;$oldPath=$env:HARNESS_CLAUDE_PATH;$oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT
+            $oldRoot=$env:CODEX_HARNESS_ROOT
+            $oldPath=$env:HARNESS_CLAUDE_PATH
+            $oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT
             try{
                 $env:CODEX_HARNESS_ROOT=$root;$env:HARNESS_CLAUDE_PATH=$fake;$env:CODEX_GIT_WORKSPACE_ROOT=$null
                 if($mode -eq 'normal'){
@@ -231,7 +269,11 @@ $global:LASTEXITCODE=0
                     Assert-True ((Get-AssignmentWorkerRecord $root 'task').status -eq 'settled') 'worker not settled after marking failed'
                     Reject {Repair-AssignmentWorkerExit $root 'tester' 'task' -MarkFailed -Reason 'again'}
                 }
-            }finally{$env:CODEX_HARNESS_ROOT=$oldRoot;$env:HARNESS_CLAUDE_PATH=$oldPath;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace}
+            }finally{
+                $env:CODEX_HARNESS_ROOT=$oldRoot
+                $env:HARNESS_CLAUDE_PATH=$oldPath
+                $env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace
+            }
         }
     }
 }
@@ -253,7 +295,12 @@ Case unit 'successful or unreadable invocations carry no reported usage' {
 }
 Case security 'reported usage cannot accompany known usage or bad counts' {
     $worker=Record;$r=Get-HarnessProviderResult $worker (Log $valid) 0
-    $r|Add-Member -NotePropertyName reported_usage -NotePropertyValue ([pscustomobject]@{status='reported_on_failure';input_tokens=1;cached_input_tokens=0;output_tokens=1}) -Force
+    $r|Add-Member -NotePropertyName reported_usage -NotePropertyValue ([pscustomobject]@{
+        status = 'reported_on_failure'
+        input_tokens = 1
+        cached_input_tokens = 0
+        output_tokens = 1
+    }) -Force
     Reject {Assert-HarnessProviderResult $r $worker.provider_contract $worker.invocation_id 0}
     $failed=Get-HarnessProviderResult $worker (Log $denied) 0
     $failed.reported_usage.cached_input_tokens=999999999

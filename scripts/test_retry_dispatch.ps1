@@ -1,7 +1,9 @@
 param([string]$OutputDirectory = '')
 $ErrorActionPreference = 'Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 . (Join-Path $PSScriptRoot 'git_workflow_common.ps1')
 
@@ -17,7 +19,10 @@ $results = New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    catch {
+        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
 
 $owner = 'agent-tests'
@@ -92,7 +97,9 @@ function Get-FakeCallCount([string]$Fixture) {
 
 function Invoke-RetryDispatch([string]$Fixture, [string[]]$Arguments) {
     $previous = @{}
-    foreach ($name in @('CODEX_HARNESS_ROOT', 'CODEX_GIT_WORKSPACE_ROOT', 'HARNESS_CODEX_PATH')) { $previous[$name] = [Environment]::GetEnvironmentVariable($name) }
+    foreach ($name in @('CODEX_HARNESS_ROOT', 'CODEX_GIT_WORKSPACE_ROOT', 'HARNESS_CODEX_PATH')) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name)
+    }
     try {
         $env:CODEX_HARNESS_ROOT = $Fixture
         $env:CODEX_GIT_WORKSPACE_ROOT = $null

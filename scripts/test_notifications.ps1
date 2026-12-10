@@ -1,15 +1,30 @@
 ﻿param([string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $source=Split-Path -Parent $PSScriptRoot
 if(-not $OutputDirectory){$OutputDirectory=Join-Path $source '.test-output'}
 $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'));Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
-function Reject([scriptblock]$Body){$blocked=$false;try{& $Body|Out-Null}catch{$blocked=$true};Assert-True $blocked 'expected rejection'}
-function Case([string]$Kind,[string]$Name,[scriptblock]$Body){try{& $Body;$results.Add(@{kind=$Kind;name=$Name;passed=$true});Write-Output "PASS [$Kind] $Name"}catch{$results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"}}
+function Reject([scriptblock]$Body) {
+    $blocked=$false
+    try{& $Body|Out-Null}catch{$blocked=$true}
+    Assert-True $blocked 'expected rejection'
+}
+function Case([string]$Kind,[string]$Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{kind=$Kind;name=$Name;passed=$true})
+        Write-Output "PASS [$Kind] $Name"
+    } catch {
+        $results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"
+    }
+}
 function Fixture{
     $root=Join-Path $testRoot ('notify [safe] '+[Guid]::NewGuid().ToString('N'))
     Write-Utf8File (Join-Path $root 'harness/project/configs/project_profile.json') '{"project":{"name":"fixture-project"}}'
@@ -20,8 +35,15 @@ $fakeToken='123456:fake-telegram-token-value'
 $fakeHook='https://discord.com/api/webhooks/1/fake-discord-hook-secret'
 $names=@('HARNESS_TELEGRAM_BOT_TOKEN','HARNESS_TELEGRAM_CHAT_ID','HARNESS_DISCORD_WEBHOOK_URL','HARNESS_NOTIFY_CAPTURE_FILE','HARNESS_NOTIFY_DISABLED')
 $saved=@{};foreach($n in $names){$saved[$n]=[Environment]::GetEnvironmentVariable($n)}
-function Use-Env([hashtable]$Values){foreach($n in $names){[Environment]::SetEnvironmentVariable($n,$(if($Values.ContainsKey($n)){$Values[$n]}else{$null}))}}
-function Captured([string]$Path){if(-not (Test-Path -LiteralPath $Path)){return @()};return @([IO.File]::ReadAllLines($Path)|Where-Object{$_}|ForEach-Object{$_|ConvertFrom-Json})}
+function Use-Env([hashtable]$Values) {
+    foreach($n in $names){
+        [Environment]::SetEnvironmentVariable($n,$(if($Values.ContainsKey($n)){$Values[$n]}else{$null}))
+    }
+}
+function Captured([string]$Path) {
+    if(-not (Test-Path -LiteralPath $Path)){return @()}
+    return @([IO.File]::ReadAllLines($Path)|Where-Object{$_}|ForEach-Object{$_|ConvertFrom-Json})
+}
 try {
 Case unit 'defaults apply without a settings file and changes round-trip' {
     $root=Fixture;$s=Get-HarnessNotificationSettings $root
@@ -49,7 +71,12 @@ Case unit 'quiet hours handle windows that cross midnight' {
 }
 Case integration 'a stop is sent to every configured channel, silently during quiet hours' {
     $root=Fixture;$capture=Join-Path $root 'capture.jsonl'
-    Use-Env @{HARNESS_TELEGRAM_BOT_TOKEN=$fakeToken;HARNESS_TELEGRAM_CHAT_ID='42';HARNESS_DISCORD_WEBHOOK_URL=$fakeHook;HARNESS_NOTIFY_CAPTURE_FILE=$capture}
+    Use-Env @{
+        HARNESS_TELEGRAM_BOT_TOKEN = $fakeToken
+        HARNESS_TELEGRAM_CHAT_ID = '42'
+        HARNESS_DISCORD_WEBHOOK_URL = $fakeHook
+        HARNESS_NOTIFY_CAPTURE_FILE = $capture
+    }
     $s=Get-HarnessNotificationSettings $root;$s.quiet_hours.enabled=$true;Save-HarnessNotificationSettings $root $s
     $text=Format-HarnessStopNotification 'fixture-project' 'needs_operator' 'task-1' ("permission problem; leaked $fakeToken") 'plan.md'
     $sent=@(Send-HarnessNotification $root 'stop' $text ([DateTime]'2026-10-28 23:30'))
@@ -64,15 +91,26 @@ Case integration 'a stop is sent to every configured channel, silently during qu
 }
 Case integration 'disabled events, channels without secrets and the kill switch send nothing and say why' {
     $root=Fixture;$capture=Join-Path $root 'capture.jsonl'
-    function Skipped($Results,[string]$Pattern){$r=@($Results);return ($r.Count -ge 1 -and @($r|Where-Object{$_.status -ne 'skipped'}).Count -eq 0 -and @($r|Where-Object{$_.detail -match $Pattern}).Count -ge 1)}
+    function Skipped($Results,[string]$Pattern) {
+        $r=@($Results)
+        return ($r.Count -ge 1 -and @($r|Where-Object{$_.status -ne 'skipped'}).Count -eq 0 -and @($r|Where-Object{$_.detail -match $Pattern}).Count -ge 1)
+    }
     Use-Env @{HARNESS_TELEGRAM_BOT_TOKEN=$fakeToken;HARNESS_NOTIFY_CAPTURE_FILE=$capture}
     Assert-True (Skipped (Send-HarnessNotification $root 'stop' 'x') 'HARNESS_TELEGRAM_CHAT_ID') 'telegram without chat id was used or not explained'
     Use-Env @{HARNESS_TELEGRAM_BOT_TOKEN=$fakeToken;HARNESS_TELEGRAM_CHAT_ID='42';HARNESS_NOTIFY_CAPTURE_FILE=$capture}
     Assert-True (Skipped (Send-HarnessNotification $root 'completion' 'x') 'notify -OnCompletion on') 'completion sent while disabled by default or not explained'
-    $s=Get-HarnessNotificationSettings $root;$s.channels.telegram=$false;$s.channels.discord=$false;Save-HarnessNotificationSettings $root $s
+    $s=Get-HarnessNotificationSettings $root
+    $s.channels.telegram=$false
+    $s.channels.discord=$false
+    Save-HarnessNotificationSettings $root $s
     Assert-True (Skipped (Send-HarnessNotification $root 'stop' 'x') 'no notification channel') 'disabled channel was used or not explained'
     $s.channels.telegram=$true;Save-HarnessNotificationSettings $root $s
-    Use-Env @{HARNESS_TELEGRAM_BOT_TOKEN=$fakeToken;HARNESS_TELEGRAM_CHAT_ID='42';HARNESS_NOTIFY_CAPTURE_FILE=$capture;HARNESS_NOTIFY_DISABLED='true'}
+    Use-Env @{
+        HARNESS_TELEGRAM_BOT_TOKEN = $fakeToken
+        HARNESS_TELEGRAM_CHAT_ID = '42'
+        HARNESS_NOTIFY_CAPTURE_FILE = $capture
+        HARNESS_NOTIFY_DISABLED = 'true'
+    }
     Assert-True ((Skipped (Send-HarnessNotification $root 'stop' 'x') 'HARNESS_NOTIFY_DISABLED') -and @(Captured $capture).Count -eq 0) 'kill switch ignored or not explained'
     $log=[IO.File]::ReadAllText((Join-Path $root 'harness/reports/notifications_log.md'))
     Assert-True (([regex]::Matches($log,'status: skipped')).Count -ge 4 -and -not $log.Contains($fakeToken)) "skips were not logged: $log"
@@ -88,9 +126,15 @@ Case unit 'delivery failures name the likely cause' {
 }
 Case security 'a bad Discord URL fails alone without leaking it' {
     $root=Fixture;$capture=Join-Path $root 'capture.jsonl'
-    Use-Env @{HARNESS_TELEGRAM_BOT_TOKEN=$fakeToken;HARNESS_TELEGRAM_CHAT_ID='42';HARNESS_DISCORD_WEBHOOK_URL='https://evil.example/hook/secret-path-value';HARNESS_NOTIFY_CAPTURE_FILE=$capture}
+    Use-Env @{
+        HARNESS_TELEGRAM_BOT_TOKEN = $fakeToken
+        HARNESS_TELEGRAM_CHAT_ID = '42'
+        HARNESS_DISCORD_WEBHOOK_URL = 'https://evil.example/hook/secret-path-value'
+        HARNESS_NOTIFY_CAPTURE_FILE = $capture
+    }
     $sent=@(Send-HarnessNotification $root 'budget' 'limit')
-    $discord=@($sent|Where-Object{$_.channel -eq 'discord'})[0];$telegram=@($sent|Where-Object{$_.channel -eq 'telegram'})[0]
+    $discord=@($sent|Where-Object{$_.channel -eq 'discord'})[0]
+    $telegram=@($sent|Where-Object{$_.channel -eq 'telegram'})[0]
     Assert-True ($discord.status -eq 'failed' -and $telegram.status -eq 'sent') 'one channel failure blocked the other or was accepted'
     Assert-True (-not ($sent|ConvertTo-Json -Depth 4).Contains('secret-path-value')) 'URL leaked in the result'
 }
@@ -125,22 +169,33 @@ Case unit 'messages are short Korean templates: known reasons are translated, un
     Assert-True ($unknown.StartsWith('분류되지 않은 오류: zzz') -and $unknown.Length -lt 130) "unknown reason not cut: $unknown"
 }
 Case integration 'status-change notification records why it was not sent' {
-    $root=Join-Path $testRoot ('notify decision [safe] '+[Guid]::NewGuid().ToString('N'));$engine=Join-Path $root 'harness'
+    $root=Join-Path $testRoot ('notify decision [safe] '+[Guid]::NewGuid().ToString('N'))
+    $engine=Join-Path $root 'harness'
     Ensure-HarnessDirectory $engine
-    foreach($dir in @('scripts','configs')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse}
+    foreach($dir in @('scripts','configs')){
+        Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse
+    }
     Write-Utf8File (Join-Path $engine 'project/configs/project_profile.json') '{"project":{"name":"decision-project"}}'
     Write-Utf8File (Join-Path $engine 'reports/status.json') '{"status":"seed_failed","phase":"seed_handoff","user_action_required":true,"failure":{"type":"unknown","message":"x"}}'
     Use-Env @{}
     $old=$env:CODEX_HARNESS_ROOT
-    try{$env:CODEX_HARNESS_ROOT=$root;$r=Invoke-HarnessPowerShellFile -FilePath (Join-Path $engine 'scripts/send_harness_notification.ps1') -Arguments @('-Quiet') -AllowFailure}finally{$env:CODEX_HARNESS_ROOT=$old}
+    try {
+        $env:CODEX_HARNESS_ROOT=$root
+        $r=Invoke-HarnessPowerShellFile -FilePath (Join-Path $engine 'scripts/send_harness_notification.ps1') -Arguments @('-Quiet') -AllowFailure
+    } finally {
+        $env:CODEX_HARNESS_ROOT=$old
+    }
     $decision=[IO.File]::ReadAllText((Join-Path $engine 'state/notifications/last_status_decision.json'))|ConvertFrom-Json
     $log=[IO.File]::ReadAllText((Join-Path $engine 'reports/notifications_log.md'))
     Assert-True ($r.Success -and $decision.decision -eq 'skipped' -and $decision.reason.Contains('provider not configured') -and $log.Contains('status: skipped')) "decision not recorded: $($r.Output)"
 }
 Case integration 'status-change notification is a short Korean message' {
-    $root=Join-Path $testRoot ('notify status [safe] '+[Guid]::NewGuid().ToString('N'));$engine=Join-Path $root 'harness'
+    $root=Join-Path $testRoot ('notify status [safe] '+[Guid]::NewGuid().ToString('N'))
+    $engine=Join-Path $root 'harness'
     Ensure-HarnessDirectory $engine
-    foreach($dir in @('scripts','configs')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse}
+    foreach($dir in @('scripts','configs')){
+        Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse
+    }
     Write-Utf8File (Join-Path $engine 'project/configs/project_profile.json') '{"project":{"name":"status-project"}}'
     Write-Utf8File (Join-Path $engine 'reports/status.json') '{"status":"preflight_failed","phase":"preflight","user_action_required":true,"failure":{"type":"environment","message":"docker daemon is not running"},"blocking":["preflight failed"],"next_actions":["fix it"]}'
     $old=$env:CODEX_HARNESS_ROOT
@@ -153,7 +208,9 @@ Case integration 'status-change notification is a short Korean message' {
 Case integration 'the notify command changes settings and a test message restores them' {
     $root=Join-Path $testRoot ('notify cli [safe] '+[Guid]::NewGuid().ToString('N'));$engine=Join-Path $root 'harness'
     Ensure-HarnessDirectory $engine
-    foreach($dir in @('scripts','configs')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse}
+    foreach($dir in @('scripts','configs')){
+        Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse
+    }
     Write-Utf8File (Join-Path $engine 'project/configs/project_profile.json') '{"project":{"name":"cli-project"}}'
     $capture=Join-Path $root 'capture.jsonl'
     Use-Env @{HARNESS_DISCORD_WEBHOOK_URL=$fakeHook;HARNESS_NOTIFY_CAPTURE_FILE=$capture}

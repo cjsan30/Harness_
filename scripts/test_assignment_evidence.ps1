@@ -1,7 +1,9 @@
 param([string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $engine=Split-Path -Parent $PSScriptRoot
 if(-not $OutputDirectory){$OutputDirectory=Join-Path $engine '.test-output'}
@@ -9,8 +11,21 @@ $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'))
 Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
-function Assert-Rejected([scriptblock]$Body){$rejected=$false;try{& $Body|Out-Null}catch{$rejected=$true};Assert-True $rejected 'operation should be rejected'}
-function Test-Case([string]$Name,[scriptblock]$Body){try{& $Body;$results.Add(@{name=$Name;passed=$true});Write-Output "PASS $Name"}catch{$results.Add(@{name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL $Name : $($_.Exception.Message)"}}
+function Assert-Rejected([scriptblock]$Body) {
+    $rejected=$false
+    try{& $Body|Out-Null}catch{$rejected=$true}
+    Assert-True $rejected 'operation should be rejected'
+}
+function Test-Case([string]$Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{name=$Name;passed=$true})
+        Write-Output "PASS $Name"
+    } catch {
+        $results.Add(@{name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
+}
 function New-Fixture([string]$Validator='$ErrorActionPreference="Stop"; if ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "source.txt")).Trim() -ne "expected") { exit 7 }; Write-Output "fixture assertion passed"'){
     $root=Join-Path $testRoot ('target [safe] '+[Guid]::NewGuid().ToString('N'))
     Write-Utf8File (Join-Path $root 'harness/project/configs/project_profile.json') '{}'
@@ -25,11 +40,22 @@ function New-Fixture([string]$Validator='$ErrorActionPreference="Stop"; if ((Get
 }
 function Complete([string]$Root,[string]$Result='pass',[switch]$Revalidate){
     $old=$env:CODEX_HARNESS_ROOT
-    try{$env:CODEX_HARNESS_ROOT=$Root;$arguments=@('-Agent','tester','-AssignmentId','task','-Result',$Result);if($Revalidate){$arguments+='-Revalidate'};return Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'complete_assignment.ps1') $arguments -AllowFailure}
+    try{
+        $env:CODEX_HARNESS_ROOT=$Root
+        $arguments=@('-Agent','tester','-AssignmentId','task','-Result',$Result)
+        if($Revalidate){$arguments+='-Revalidate'}
+        return Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'complete_assignment.ps1') $arguments -AllowFailure
+    }
     finally{$env:CODEX_HARNESS_ROOT=$old}
 }
-function DoneText([string]$Root){return [IO.File]::ReadAllText((Join-Path (Get-AssignmentDirectories $Root 'tester').Done 'task__pass.md'))}
-function Assert-Pass([string]$Root){$r=Complete $Root;Assert-True $r.Success $r.Output;return Assert-AssignmentCompletionEvidence $Root 'tester' 'task' (DoneText $Root)}
+function DoneText([string]$Root) {
+    return [IO.File]::ReadAllText((Join-Path (Get-AssignmentDirectories $Root 'tester').Done 'task__pass.md'))
+}
+function Assert-Pass([string]$Root) {
+    $r=Complete $Root
+    Assert-True $r.Success $r.Output
+    return Assert-AssignmentCompletionEvidence $Root 'tester' 'task' (DoneText $Root)
+}
 Test-Case 'success executes assertion and binds code command log and time' {
     $root=New-Fixture;$e=Assert-Pass $root
     Assert-True ($e.exit_code -eq 0 -and $e.before.head -match '^[a-f0-9]{40,64}$' -and $e.duration_seconds -ge 0 -and $e.log_sha256.Length -eq 64) 'evidence metadata missing'
@@ -91,7 +117,11 @@ foreach($change in @('tracked','untracked','index','branch','head','log','missin
 Test-Case 'worker nonzero exit, active exit and another attempt invalidate success' {
     $root=New-Fixture;$e=Assert-Pass $root
     $lease=Acquire-HarnessLock (Get-HarnessLockRoot $root) 'invoke_task'
-    try{$worker=New-AssignmentWorkerIntent $root 'tester' 'task' $lease 'unused' @() '' '' $root}finally{Release-HarnessLock $lease}
+    try {
+        $worker=New-AssignmentWorkerIntent $root 'tester' 'task' $lease 'unused' @() '' '' $root
+    } finally {
+        Release-HarnessLock $lease
+    }
     Assert-Rejected {Assert-AssignmentCompletionEvidence $root 'tester' 'task' (DoneText $root)}
     $e.invocation_id=$worker.invocation_id
     Write-Utf8File (Join-Path (Get-AssignmentEvidenceDirectory $root) ($e.id+'.json')) ($e|ConvertTo-Json -Depth 10)
@@ -138,7 +168,10 @@ Test-Case 'seed resume never trusts a legacy pass file' {
 foreach($source in @(@('seed_assignment.ps1','Get-AssignmentLifecycleRecord'),@('seed_promotion.ps1','Finalize-FeatureBranchForSeedAssignment'))){
     $dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $source[0]),[ref]$null,[ref]$null)
     $name=$source[1]
-    $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
+    $definition=$dispatchAst.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    },$true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
 Test-Case 'a promoted pass stays verified after its worktree is removed (F-30)' {
@@ -147,14 +180,29 @@ Test-Case 'a promoted pass stays verified after its worktree is removed (F-30)' 
     $tree=Join-Path $root 'harness/state/worktrees/tester/task'
     Invoke-HarnessProcess git @('-C',$root,'worktree','add','-q','-b','tester/task',$tree,'dev')|Out-Null
     $lease=Acquire-HarnessLock (Get-HarnessLockRoot $root) 'invoke_task'
-    try{$worker=New-AssignmentWorkerIntent $root 'tester' 'task' $lease 'unused' @() '' '' $tree}finally{Release-HarnessLock $lease}
+    try {
+        $worker=New-AssignmentWorkerIntent $root 'tester' 'task' $lease 'unused' @() '' '' $tree
+    } finally {
+        Release-HarnessLock $lease
+    }
     # A record without a provider contract keeps this test about the workspace, not the provider.
     $worker.status='exited';$worker.exit_code=0;$worker.PSObject.Properties.Remove('provider_contract')
     Write-Utf8File (Get-AssignmentWorkerPaths $root 'task').Record ($worker|ConvertTo-Json -Depth 8)
     $e=Assert-Pass $root
     Assert-True ($e.workspace -eq $tree -and $e.after.branch -eq 'tester/task') "evidence not taken in the worktree: $($e.workspace)"
     $statePath=Join-Path $root 'harness/state/git_workflow/state.json'
-    function Promotion([string]$Tree){Write-Utf8File $statePath (@{version=1;promotions=@(@{status='authorized';source_branch='tester/task';source_head=$e.after.head;source_tree=$Tree;target_branch='dev'})}|ConvertTo-Json -Depth 5)}
+    function Promotion([string]$Tree) {
+        Write-Utf8File $statePath (@{
+            version = 1
+            promotions = @(@{
+                status = 'authorized'
+                source_branch = 'tester/task'
+                source_head = $e.after.head
+                source_tree = $Tree
+                target_branch = 'dev'
+            })
+        }|ConvertTo-Json -Depth 5)
+    }
     Invoke-HarnessProcess git @('-C',$root,'worktree','remove',$tree)|Out-Null
     Assert-Rejected {Assert-AssignmentCompletionEvidence $root 'tester' 'task' (DoneText $root)}
     Promotion ('0'*40)
@@ -177,7 +225,11 @@ Test-Case 'feature finalization rejects missing proof before touching Git' {
     Write-Utf8File (Join-Path $dirs.Done 'task__pass.md') "- assignment_id: task`n- status: done`n- result: pass`n"
     $before=Get-AssignmentCodeSnapshot $rootDir $rootDir
     $rejection=''
-    try {Finalize-FeatureBranchForSeedAssignment -Run $run -Owner 'tester' -AssignmentId 'task' -FeatureBranch 'tester/task'|Out-Null} catch {$rejection=$_.Exception.Message}
+    try {
+        Finalize-FeatureBranchForSeedAssignment -Run $run -Owner 'tester' -AssignmentId 'task' -FeatureBranch 'tester/task'|Out-Null
+    } catch {
+        $rejection=$_.Exception.Message
+    }
     Assert-True ($rejection -like '*no unique execution evidence*') 'finalization did not fail at the evidence guard'
     Assert-True (Test-AssignmentSnapshotEqual $before (Get-AssignmentCodeSnapshot $rootDir $rootDir)) 'finalization changed source or index'
 }

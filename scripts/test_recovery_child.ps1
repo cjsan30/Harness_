@@ -1,7 +1,9 @@
 param([string]$Mode, [string]$RootDir, [string]$Stage, [string]$SignalPath, [string]$StopPath)
 $ErrorActionPreference = 'Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 switch ($Mode) {
     'Transition' {
@@ -20,7 +22,11 @@ switch ($Mode) {
     }
     'Repair' {
         if ($StopPath) { while (-not (Test-Path -LiteralPath $StopPath)) { Start-Sleep -Milliseconds 20 } }
-        try { $lease = Enter-AssignmentQueue $RootDir 'tester'; Release-HarnessLock $lease; Write-Utf8File $SignalPath 'repaired' }
+        try {
+            $lease = Enter-AssignmentQueue $RootDir 'tester'
+            Release-HarnessLock $lease
+            Write-Utf8File $SignalPath 'repaired'
+        }
         catch { Write-Utf8File $SignalPath 'blocked'; exit 2 }
     }
     'FakeWorker' {

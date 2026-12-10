@@ -6,7 +6,9 @@ param([string]$OutputDirectory = "")
 
 $ErrorActionPreference = 'Stop'
 # Tests never send real notifications: drop the operator's notification secrets (F-26).
-foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) { [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process') }
+foreach ($harnessNotifySecret in @('HARNESS_TELEGRAM_BOT_TOKEN', 'HARNESS_TELEGRAM_CHAT_ID', 'HARNESS_DISCORD_WEBHOOK_URL', 'HARNESS_NOTIFY_PROVIDER')) {
+    [Environment]::SetEnvironmentVariable($harnessNotifySecret, $null, 'Process')
+}
 . (Join-Path $PSScriptRoot 'harness_common.ps1')
 $engineRoot = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $engineRoot '.test-output' }
@@ -16,7 +18,10 @@ $results = New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    catch {
+        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
 function New-InitFixture([string]$Name) {
     $root = Join-Path $testRoot $Name
@@ -200,16 +205,86 @@ try {
     $presets = New-InitFixture 'presets'
     $isWindowsHost = Test-HarnessIsWindows
     $presetCases = @(
-        @{ Language = 'c11'; Framework = 'none'; Runtime = 'native executable'; Build = 'make'; Unit = 'make unit'; Release = 'make release' },
-        @{ Language = 'cpp'; Framework = 'cmake'; Runtime = 'native executable'; Build = 'cmake --build build'; Unit = 'ctest --test-dir build'; Release = 'cmake --build build --config Release' },
-        @{ Language = 'typescript'; Framework = 'next'; Runtime = 'Node.js'; Build = 'npm run build'; Unit = 'npm test'; Release = 'npm run build' },
-        @{ Language = 'javascript'; Framework = 'express'; Runtime = 'Node.js'; Build = 'npm run build'; Unit = 'npm test'; Release = 'npm run build' },
-        @{ Language = 'python'; Framework = 'none'; Runtime = 'Python'; Build = 'python -m compileall .'; Unit = 'python -m pytest tests/unit'; Release = 'python -m build' },
-        @{ Language = 'java'; Framework = 'gradle'; Runtime = 'JVM'; Build = 'gradle build -x test'; Unit = 'gradle test'; Release = 'gradle assemble' },
-        @{ Language = 'kotlin'; Framework = 'maven'; Runtime = 'JVM'; Build = 'mvn package -DskipTests'; Unit = 'mvn test'; Release = 'mvn package' },
-        @{ Language = 'csharp'; Framework = 'none'; Runtime = '.NET'; Build = 'dotnet build'; Unit = 'dotnet test'; Release = 'dotnet publish -c Release' },
-        @{ Language = 'go'; Framework = 'none'; Runtime = 'Go'; Build = 'go build ./...'; Unit = 'go test ./...'; Release = 'go build ./...' },
-        @{ Language = 'rust'; Framework = 'none'; Runtime = 'Rust'; Build = 'cargo build'; Unit = 'cargo test'; Release = 'cargo build --release' }
+        @{
+            Language = 'c11'
+            Framework = 'none'
+            Runtime = 'native executable'
+            Build = 'make'
+            Unit = 'make unit'
+            Release = 'make release'
+        },
+        @{
+            Language = 'cpp'
+            Framework = 'cmake'
+            Runtime = 'native executable'
+            Build = 'cmake --build build'
+            Unit = 'ctest --test-dir build'
+            Release = 'cmake --build build --config Release'
+        },
+        @{
+            Language = 'typescript'
+            Framework = 'next'
+            Runtime = 'Node.js'
+            Build = 'npm run build'
+            Unit = 'npm test'
+            Release = 'npm run build'
+        },
+        @{
+            Language = 'javascript'
+            Framework = 'express'
+            Runtime = 'Node.js'
+            Build = 'npm run build'
+            Unit = 'npm test'
+            Release = 'npm run build'
+        },
+        @{
+            Language = 'python'
+            Framework = 'none'
+            Runtime = 'Python'
+            Build = 'python -m compileall .'
+            Unit = 'python -m pytest tests/unit'
+            Release = 'python -m build'
+        },
+        @{
+            Language = 'java'
+            Framework = 'gradle'
+            Runtime = 'JVM'
+            Build = 'gradle build -x test'
+            Unit = 'gradle test'
+            Release = 'gradle assemble'
+        },
+        @{
+            Language = 'kotlin'
+            Framework = 'maven'
+            Runtime = 'JVM'
+            Build = 'mvn package -DskipTests'
+            Unit = 'mvn test'
+            Release = 'mvn package'
+        },
+        @{
+            Language = 'csharp'
+            Framework = 'none'
+            Runtime = '.NET'
+            Build = 'dotnet build'
+            Unit = 'dotnet test'
+            Release = 'dotnet publish -c Release'
+        },
+        @{
+            Language = 'go'
+            Framework = 'none'
+            Runtime = 'Go'
+            Build = 'go build ./...'
+            Unit = 'go test ./...'
+            Release = 'go build ./...'
+        },
+        @{
+            Language = 'rust'
+            Framework = 'none'
+            Runtime = 'Rust'
+            Build = 'cargo build'
+            Unit = 'cargo test'
+            Release = 'cargo build --release'
+        }
     )
     Test-Case 'every language preset sets its runtime, commands and owners' {
         $ownerSets = @{}
