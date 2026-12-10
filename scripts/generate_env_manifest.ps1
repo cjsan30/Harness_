@@ -63,7 +63,11 @@ if ($envNames.Count -eq 0) {
     $envRows.Add("| none | not specified | no | none |") | Out-Null
 } else {
     foreach ($name in $envNames) {
-        $requiredLater = if ($name -match "(SECRET|TOKEN|KEY|PASSWORD|CLIENT_SECRET)") { "yes" } else { "project-dependent" }
+        $requiredLater = if ($name -match "(SECRET|TOKEN|KEY|PASSWORD|CLIENT_SECRET)") {
+            "yes"
+        } else {
+            "project-dependent"
+        }
         $envRows.Add("| $name | fill later through local environment; do not commit a real value | $requiredLater | leave empty in .env.example |") | Out-Null
     }
 }

@@ -4,7 +4,8 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
     if($Tokens.Count -gt 0){$command=([string]$Tokens[0]).ToLowerInvariant();$offset=1}
     if($command -in @('-h','--help','-help')){$command='help'}
     $schemas=@{
-        help=@();init=@('ProjectName','Requirements','RequirementsFile','Language','Runtime','Framework','Ide','ApplicationType','Force','ListPresets','RunPreflight','IntakeFile','CreateTemplate','ReviewOnly','RunSeedDryRun','SkipSeedPlan','AllowDeferredClarifications')
+        help=@()
+        init=@('ProjectName','Requirements','RequirementsFile','Language','Runtime','Framework','Ide','ApplicationType','Force','ListPresets','RunPreflight','IntakeFile','CreateTemplate','ReviewOnly','RunSeedDryRun','SkipSeedPlan','AllowDeferredClarifications')
         doctor=@();status=@();usage=@();test=@('SyntaxOnly')
         attempts=@('AssignmentId','Grant','Reason');env=@('Repair')
         notify=@('Telegram','Discord','OnStop','OnBudget','OnCompletion','QuietHours','QuietStart','QuietEnd','ReminderMinutes','ReminderCount','WaitHours','Test','Check')
@@ -50,7 +51,11 @@ function Get-HarnessCliRequest([object[]]$Tokens) {
             if($options.ContainsKey($key) -and $options[$key] -notmatch '^(?:[01]\d|2[0-3]):[0-5]\d$'){throw "option must be HH:mm: $key"}
         }
         foreach($key in @('ReminderMinutes','ReminderCount','WaitHours')){
-            if($options.ContainsKey($key)){$value=0;if(-not [int]::TryParse($options[$key],[ref]$value)){throw "option must be an integer: $key"};$options[$key]=$value}
+            if($options.ContainsKey($key)){
+                $value=0
+                if(-not [int]::TryParse($options[$key],[ref]$value)){throw "option must be an integer: $key"}
+                $options[$key]=$value
+            }
         }
     }
     if($command -eq 'init'){
@@ -93,7 +98,19 @@ function Get-HarnessCliPlan($Request,[string]$ScriptDirectory) {
     $root=if($options.ContainsKey('Root')){[IO.Path]::GetFullPath($options.Root)}else{Get-HarnessRoot $ScriptDirectory}
     if(-not (Test-Path -LiteralPath $root -PathType Container)){throw 'target root does not exist'}
     $engine=Get-HarnessEngineRoot $root
-    $scripts=@{init='init_project_adapter.ps1';doctor='run_harness_preflight.ps1';run='run_seed_handoff.ps1';resume='get_seed_handoff_resume.ps1';status='get_harness_status.ps1';usage='get_execution_usage.ps1';attempts='manage_assignment_attempts.ps1';env='check_environment_readiness.ps1';notify='manage_notifications.ps1';test='test_harness.ps1';dashboard='start_harness_dashboard.ps1'}
+    $scripts = @{
+        init = 'init_project_adapter.ps1'
+        doctor = 'run_harness_preflight.ps1'
+        run = 'run_seed_handoff.ps1'
+        resume = 'get_seed_handoff_resume.ps1'
+        status = 'get_harness_status.ps1'
+        usage = 'get_execution_usage.ps1'
+        attempts = 'manage_assignment_attempts.ps1'
+        env = 'check_environment_readiness.ps1'
+        notify = 'manage_notifications.ps1'
+        test = 'test_harness.ps1'
+        dashboard = 'start_harness_dashboard.ps1'
+    }
     $name=$scripts[$Request.Command]
     if($Request.Command -eq 'resume' -and $options.Execute){$name='run_seed_handoff.ps1'}
     if($Request.Command -eq 'dashboard' -and $options.Snapshot){$name='get_harness_dashboard.ps1'}
@@ -103,7 +120,9 @@ function Get-HarnessCliPlan($Request,[string]$ScriptDirectory) {
     $path=Join-Path $engine ('scripts/'+$name)
     if(-not (Test-Path -LiteralPath $path -PathType Leaf)){throw 'target does not contain the required Harness command'}
     $parameters=@{}
-    foreach($key in $options.Keys){if($key -notin @('Root','Json','Preview','Execute','Snapshot','ReviewOnly')){$parameters[$key]=$options[$key]}}
+    foreach($key in $options.Keys){
+        if($key -notin @('Root','Json','Preview','Execute','Snapshot','ReviewOnly')){$parameters[$key]=$options[$key]}
+    }
     if($options.ContainsKey('IntakeFile')){
         # The intake scripts resolve the path themselves and record it in generated
         # files, so pass a checked root-relative path rather than an absolute one.
@@ -112,7 +131,11 @@ function Get-HarnessCliPlan($Request,[string]$ScriptDirectory) {
         $parameters.IntakeFile=Get-RelativeProjectPath $root $resolved
     }
     if($options.ReviewOnly){
-        if($parameters.ContainsKey('SkipSeedPlan')){$parameters.Remove('SkipSeedPlan')}else{$parameters.RequireSeedPlan=$true}
+        if ($parameters.ContainsKey('SkipSeedPlan')) {
+            $parameters.Remove('SkipSeedPlan')
+        } else {
+            $parameters.RequireSeedPlan=$true
+        }
     }
     foreach($key in @('PlanFile','RequirementsFile')){
         if($parameters.ContainsKey($key)){
