@@ -47,7 +47,10 @@ function New-CodexProviderLaunch([string]$Workspace,[string]$LastMessageFile,[st
 }
 
 function Get-CodexProviderVersion([string]$Executable) {
-    try {$r=Invoke-HarnessProcess $Executable @('--version') -AllowFailure;if($r.Success -and $r.Output){return $r.Output}}catch{}
+    try {
+        $r=Invoke-HarnessProcess $Executable @('--version') -AllowFailure
+        if($r.Success -and $r.Output){return $r.Output}
+    } catch {}
     return 'unknown'
 }
 

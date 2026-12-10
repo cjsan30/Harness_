@@ -9,7 +9,16 @@ $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'))
 Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,$Message){if(-not $Value){throw $Message}}
-function Test-Case($Name,[scriptblock]$Body){try{& $Body;$results.Add(@{name=$Name;passed=$true});Write-Output "PASS $Name"}catch{$results.Add(@{name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL $Name : $($_.Exception.Message)"}}
+function Test-Case($Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{name=$Name;passed=$true})
+        Write-Output "PASS $Name"
+    } catch {
+        $results.Add(@{name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
+}
 function Snapshot($Root){
     $r=Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'get_harness_dashboard.ps1') @('-Root',$Root) -AllowFailure
     if(-not $r.Success){throw $r.Output}
@@ -100,7 +109,19 @@ foreach($layout in @('standalone','nested')){
         Invoke-HarnessProcess git @('-C',$root,'add','source.txt')|Out-Null
     }
     Test-Case "$layout active process identity and foreign host are distinct" {
-        $record=[pscustomobject]@{version=1;root=$root;assignment_id='active';owner='tester';invocation_id=[Guid]::NewGuid().ToString('N');status='running';host=[Environment]::MachineName;worker_pid=$PID;worker_started_at=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o');arguments=@();exit_code=$null}
+        $record = [pscustomobject]@{
+            version = 1
+            root = $root
+            assignment_id = 'active'
+            owner = 'tester'
+            invocation_id = [Guid]::NewGuid().ToString('N')
+            status = 'running'
+            host = [Environment]::MachineName
+            worker_pid = $PID
+            worker_started_at = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
+            arguments = @()
+            exit_code = $null
+        }
         $nativeIdentity=Get-HarnessLinuxProcessIdentity $PID
         if(-not (Test-HarnessIsWindows)){Assert-True (-not [string]::IsNullOrWhiteSpace($nativeIdentity)) 'Linux process identity unavailable'}
         if($nativeIdentity){$record|Add-Member -NotePropertyName worker_process_identity -NotePropertyValue $nativeIdentity}
@@ -126,8 +147,27 @@ foreach($layout in @('standalone','nested')){
         $usageDir=Get-HarnessUsageDirectory $root
         foreach($kind in @('known','unknown','pending')){
             $id=[Guid]::NewGuid().ToString('N')
-            $usage=if($kind -eq 'known'){@{status='known';input_tokens=100;cached_input_tokens=25;output_tokens=20}}else{@{status='unknown';input_tokens=$null;cached_input_tokens=$null;output_tokens=$null}}
-            $r=@{version=1;root=$root;invocation_id=$id;assignment_id='active';owner='tester';attempt=1;provider='codex';requested_model=$null;billing_mode='unknown';status=$(if($kind -eq 'pending'){'reserved'}else{'completed'});reserved_at=[DateTime]::UtcNow.ToString('o');completed_at=$null;duration_seconds=2;usage=$usage}
+            $usage = if ($kind -eq 'known') {
+                @{status='known';input_tokens=100;cached_input_tokens=25;output_tokens=20}
+            } else {
+                @{status='unknown';input_tokens=$null;cached_input_tokens=$null;output_tokens=$null}
+            }
+            $r = @{
+                version = 1
+                root = $root
+                invocation_id = $id
+                assignment_id = 'active'
+                owner = 'tester'
+                attempt = 1
+                provider = 'codex'
+                requested_model = $null
+                billing_mode = 'unknown'
+                status = $(if($kind -eq 'pending'){'reserved'}else{'completed'})
+                reserved_at = [DateTime]::UtcNow.ToString('o')
+                completed_at = $null
+                duration_seconds = 2
+                usage = $usage
+            }
             Write-Utf8File (Join-Path $usageDir ($id+'.json')) ($r|ConvertTo-Json -Depth 6)
         }
         $s=Snapshot $root
@@ -137,7 +177,8 @@ foreach($layout in @('standalone','nested')){
     }
     Test-Case "$layout malformed usage is unavailable rather than zero" {
         $path=Join-Path (Get-HarnessUsageDirectory $root) 'bad.json';Write-Utf8File $path '{broken'
-        $s=Snapshot $root;Assert-True ($s.usage.status -eq 'unavailable' -and $null -eq $s.usage.totals -and $s.collection_status -eq 'partial') 'corrupt ledger hidden'
+        $s=Snapshot $root
+        Assert-True ($s.usage.status -eq 'unavailable' -and $null -eq $s.usage.totals -and $s.collection_status -eq 'partial') 'corrupt ledger hidden'
         [IO.File]::Move($path,(Join-Path $testRoot ($layout+'-bad-usage.json')))
     }
     Test-Case "$layout cycle duplicate section keys and approvals are read correctly" {
@@ -149,18 +190,26 @@ foreach($layout in @('standalone','nested')){
     }
     Test-Case "$layout pending queue transitions prevent completion counts" {
         $path=Join-Path $eng 'assignments/tester/.transitions/pending.json';Write-Utf8File $path '{"status":"pending"}'
-        $s=Snapshot $root;Assert-True ($s.summary.passed -eq 0 -and $s.collection_status -eq 'partial') 'pending transition trusted'
+        $s=Snapshot $root
+        Assert-True ($s.summary.passed -eq 0 -and $s.collection_status -eq 'partial') 'pending transition trusted'
         [IO.File]::Move($path,(Join-Path $testRoot ($layout+'-journal.json')))
     }
     Test-Case "$layout metadata cannot execute a command or leak raw prompt" {
         $null=Assignment $root 'literal' 'inbox' 'pending' '<img src=x onerror=alert(1)> $(Write-Output forbidden)'
-        $path=Join-Path $eng 'assignments/tester/inbox/literal.md';Append-Utf8File $path "`n## Task`nRAW_PROMPT_PRIVATE_SENTINEL`n"
+        $path=Join-Path $eng 'assignments/tester/inbox/literal.md'
+        Append-Utf8File $path "`n## Task`nRAW_PROMPT_PRIVATE_SENTINEL`n"
         $s=Snapshot $root;$json=$s|ConvertTo-Json -Depth 20
         Assert-True (-not $json.Contains('RAW_PROMPT_PRIVATE_SENTINEL') -and @($s.tasks|Where-Object{$_.id -eq 'literal'}).Count -eq 1) 'prompt leaked or metadata executed'
     }
     Test-Case "$layout configured path outside project is refused" {
         $profile=Join-Path $eng 'project/configs/project_profile.json';$previous=[IO.File]::ReadAllText($profile)
-        try{Write-Utf8File $profile '{"harness":{"assignments_root":"../outside"}}';$s=Snapshot $root;Assert-True ($s.collection_status -eq 'partial') 'path escape accepted'}finally{Write-Utf8File $profile $previous}
+        try {
+            Write-Utf8File $profile '{"harness":{"assignments_root":"../outside"}}'
+            $s=Snapshot $root
+            Assert-True ($s.collection_status -eq 'partial') 'path escape accepted'
+        } finally {
+            Write-Utf8File $profile $previous
+        }
     }
     Test-Case "$layout linked data directory is refused" {
         $target=Join-Path $testRoot ($layout+'-outside');Ensure-HarnessDirectory $target
@@ -168,7 +217,8 @@ foreach($layout in @('standalone','nested')){
         $link=Join-Path $eng 'assignments/linked'
         $type=if(Test-HarnessIsWindows){'Junction'}else{'SymbolicLink'}
         New-Item -ItemType $type -Path $link -Target $target | Out-Null
-        $s=Snapshot $root;Assert-True ($s.collection_status -eq 'partial' -and -not ($s|ConvertTo-Json -Depth 20).Contains('PRIVATE_LINK_SENTINEL')) 'linked directory followed'
+        $s=Snapshot $root
+        Assert-True ($s.collection_status -eq 'partial' -and -not ($s|ConvertTo-Json -Depth 20).Contains('PRIVATE_LINK_SENTINEL')) 'linked directory followed'
     }
 }
 Write-Utf8File (Join-Path $testRoot 'results.json') ($results.ToArray()|ConvertTo-Json -Depth 6)

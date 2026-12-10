@@ -8,9 +8,22 @@ if(-not $OutputDirectory){$OutputDirectory=Join-Path $source '.test-output'}
 $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'));Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
-function Case([string]$Kind,[string]$Name,[scriptblock]$Body){if($Name -notlike $CasePattern){return};try{& $Body;$results.Add(@{kind=$Kind;name=$Name;passed=$true});Write-Output "PASS [$Kind] $Name"}catch{$results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"}}
+function Case([string]$Kind,[string]$Name,[scriptblock]$Body) {
+    if($Name -notlike $CasePattern){return}
+    try {
+        & $Body
+        $results.Add(@{kind=$Kind;name=$Name;passed=$true})
+        Write-Output "PASS [$Kind] $Name"
+    } catch {
+        $results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"
+    }
+}
 if($CasePattern -ne '*'){Write-Output "Shell case filter: $CasePattern"}
-function ShellQuote([string]$Value){if(Test-HarnessIsWindows){return '"'+$Value+'"'};return "'"+$Value.Replace("'","'\''")+"'"}
+function ShellQuote([string]$Value) {
+    if(Test-HarnessIsWindows){return '"'+$Value+'"'}
+    return "'"+$Value.Replace("'","'\''")+"'"
+}
 $git=(Get-Command git).Source
 function Find-GitBundledTool([string]$GitPath,[string]$Name){
     # git.exe is cmd\git.exe from Windows PATH but mingw64\bin\git.exe inside Git Bash;
@@ -26,7 +39,11 @@ function Find-GitBundledTool([string]$GitPath,[string]$Name){
 $shell=if(Test-HarnessIsWindows){Find-GitBundledTool $git 'sh.exe'}else{(Get-Command sh).Source}
 if(-not(Test-Path -LiteralPath $shell)){throw 'Git POSIX shell required'}
 $node=(Get-Command node -ErrorAction Stop).Source
-$oldPath=$env:PATH;$oldPs=$env:CODEX_HARNESS_PWSH;$oldRoot=$env:CODEX_HARNESS_ROOT;$oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT;$oldActive=$env:HARNESS_VALIDATION_ACTIVE
+$oldPath=$env:PATH
+$oldPs=$env:CODEX_HARNESS_PWSH
+$oldRoot=$env:CODEX_HARNESS_ROOT
+$oldWorkspace=$env:CODEX_GIT_WORKSPACE_ROOT
+$oldActive=$env:HARNESS_VALIDATION_ACTIVE
 $oldCi=$env:HARNESS_CI_MODE;$oldNotify=$env:HARNESS_NOTIFY_DISABLED
 function RunShell([string]$Script,[string[]]$Arguments=@()){
     return Invoke-HarnessProcess $shell (@($Script.Replace('\','/'))+$Arguments) -WorkingDirectory $testRoot -AllowFailure
@@ -46,7 +63,9 @@ try{
         $root=Join-Path $testRoot ("$layout $unicode [safe] & project")
         $engine=if($layout -eq 'standalone'){$root}else{Join-Path $root 'harness'}
         Ensure-HarnessDirectory $engine
-        foreach($dir in @('scripts','configs','docs','project','githooks')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse}
+        foreach($dir in @('scripts','configs','docs','project','githooks')){
+            Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse
+        }
         Copy-Item -LiteralPath (Join-Path $source 'AGENT.md') -Destination (Join-Path $engine 'AGENT.md')
         Invoke-HarnessProcess git @('init','-b','main',$root)|Out-Null
         $profilePath=Join-Path $engine 'project/configs/project_profile.json'
@@ -73,7 +92,9 @@ console.log('tool verified '+step);
         Invoke-HarnessProcess git @('-C',$root,'-c','core.hooksPath=','-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','fixture')|Out-Null
         $literal="a b & c | d [x] $unicode"
         # Preflight understands executable heads without quotes; node is also on PATH.
-        foreach($step in @('build','unit','integration','benchmark_smoke')){$profile.commands.$step='node '+(ShellQuote 'small tool/check.cjs')+' '+$step+' '+(ShellQuote $literal)}
+        foreach($step in @('build','unit','integration','benchmark_smoke')){
+            $profile.commands.$step='node '+(ShellQuote 'small tool/check.cjs')+' '+$step+' '+(ShellQuote $literal)
+        }
         foreach($p in $profile.owners.PSObject.Properties){$p.Value.validation=$profile.commands.unit}
         SaveProfile
         foreach($step in @('build','unit','integration','benchmark_smoke')){
@@ -86,14 +107,24 @@ console.log('tool verified '+step);
             }
         }
         Case security "$layout unknown arguments are rejected before execution" {
-            $log=Join-Path $root 'tool_out/calls.jsonl';$before=if(Test-Path -LiteralPath $log){[IO.File]::ReadAllText($log)}else{''}
+            $log=Join-Path $root 'tool_out/calls.jsonl'
+            $before=if(Test-Path -LiteralPath $log){[IO.File]::ReadAllText($log)}else{''}
             $r=RunShell (Join-Path $engine 'scripts/run_unit.sh') @('--typo','value with spaces')
             Assert-True ($r.ExitCode -eq 2) 'unknown CLI arguments silently ignored'
-            $after=if(Test-Path -LiteralPath $log){[IO.File]::ReadAllText($log)}else{''};Assert-True ($before -ceq $after) 'tool ran on invalid options'
+            $after=if(Test-Path -LiteralPath $log){[IO.File]::ReadAllText($log)}else{''}
+            Assert-True ($before -ceq $after) 'tool ran on invalid options'
         }
         Case integration "$layout original child exit code reaches shell caller" {
-            $saved=$profile.commands.unit;$profile.commands.unit='node '+(ShellQuote 'small tool/check.cjs')+' failure';SaveProfile
-            try{$r=RunShell (Join-Path $engine 'scripts/run_unit.sh');Assert-True ($r.ExitCode -eq 37) ("exit code changed to "+$r.ExitCode+': '+$r.Output)}finally{$profile.commands.unit=$saved;SaveProfile}
+            $saved=$profile.commands.unit
+            $profile.commands.unit='node '+(ShellQuote 'small tool/check.cjs')+' failure'
+            SaveProfile
+            try {
+                $r=RunShell (Join-Path $engine 'scripts/run_unit.sh')
+                Assert-True ($r.ExitCode -eq 37) ("exit code changed to "+$r.ExitCode+': '+$r.Output)
+            } finally {
+                $profile.commands.unit=$saved
+                SaveProfile
+            }
         }
         if($BaselineOnly){continue}
         Case integration "$layout preview reports command without running tool" {
@@ -104,18 +135,41 @@ console.log('tool verified '+step);
         }
         Case security "$layout foreign project environment cannot redirect command" {
             $env:CODEX_HARNESS_ROOT=$testRoot
-            try{$r=RunShell (Join-Path $engine 'scripts/run_unit.sh');Assert-True (-not $r.Success -and $r.Output.Contains('does not match')) 'foreign root accepted'}finally{$env:CODEX_HARNESS_ROOT=$null}
+            try {
+                $r=RunShell (Join-Path $engine 'scripts/run_unit.sh')
+                Assert-True (-not $r.Success -and $r.Output.Contains('does not match')) 'foreign root accepted'
+            } finally {
+                $env:CODEX_HARNESS_ROOT=$null
+            }
             $env:CODEX_GIT_WORKSPACE_ROOT=$testRoot
-            try{$r=RunShell (Join-Path $engine 'scripts/run_unit.sh');Assert-True (-not $r.Success -and $r.Output.Contains('workspace')) 'foreign workspace accepted'}finally{$env:CODEX_GIT_WORKSPACE_ROOT=$null}
+            try {
+                $r=RunShell (Join-Path $engine 'scripts/run_unit.sh')
+                Assert-True (-not $r.Success -and $r.Output.Contains('workspace')) 'foreign workspace accepted'
+            } finally {
+                $env:CODEX_GIT_WORKSPACE_ROOT=$null
+            }
         }
         Case security "$layout empty command fails without make fallback" {
             $saved=$profile.commands.unit;$profile.commands.unit='';SaveProfile
-            try{$r=RunShell (Join-Path $engine 'scripts/run_unit.sh');Assert-True (-not $r.Success -and $r.Output.Contains('commands.unit')) 'empty command accepted'}finally{$profile.commands.unit=$saved;SaveProfile}
+            try {
+                $r=RunShell (Join-Path $engine 'scripts/run_unit.sh')
+                Assert-True (-not $r.Success -and $r.Output.Contains('commands.unit')) 'empty command accepted'
+            } finally {
+                $profile.commands.unit=$saved
+                SaveProfile
+            }
         }
         Case security "$layout command pointing back to wrapper cannot recurse" {
             $saved=$profile.commands.unit
-            $profile.commands.unit='sh '+(ShellQuote ((Join-Path $engine 'scripts/run_unit.sh').Replace('\','/')));SaveProfile
-            try{$r=RunShell (Join-Path $engine 'scripts/run_unit.sh');Assert-True (-not $r.Success -and $r.Output.Contains('recursive')) 'recursive entry was not rejected'}finally{$profile.commands.unit=$saved;SaveProfile}
+            $profile.commands.unit='sh '+(ShellQuote ((Join-Path $engine 'scripts/run_unit.sh').Replace('\','/')))
+            SaveProfile
+            try {
+                $r=RunShell (Join-Path $engine 'scripts/run_unit.sh')
+                Assert-True (-not $r.Success -and $r.Output.Contains('recursive')) 'recursive entry was not rejected'
+            } finally {
+                $profile.commands.unit=$saved
+                SaveProfile
+            }
         }
         Case integration "$layout full cycle uses the same configured commands and failure ordering" {
             $hooks=Invoke-HarnessPowerShellFile (Join-Path $engine 'scripts/install_git_hooks.ps1') -AllowFailure
@@ -123,7 +177,9 @@ console.log('tool verified '+step);
             $r=RunShell (Join-Path $engine 'scripts/run_harness_cycle.sh') @('--skip-retry-prompt')
             Assert-True $r.Success $r.Output
             $log=Join-Path $root 'tool_out/calls.jsonl';$before=@([IO.File]::ReadAllLines($log)).Count
-            $saved=$profile.commands.unit;$profile.commands.unit='node '+(ShellQuote 'small tool/check.cjs')+' failure';SaveProfile
+            $saved=$profile.commands.unit
+            $profile.commands.unit='node '+(ShellQuote 'small tool/check.cjs')+' failure'
+            SaveProfile
             try{
                 $r=RunShell (Join-Path $engine 'scripts/run_harness_cycle.sh') @('-SkipRetryPrompt')
                 $rows=@([IO.File]::ReadAllLines($log)|Select-Object -Skip $before|ForEach-Object {$_|ConvertFrom-Json})
@@ -153,12 +209,24 @@ console.log('tool verified '+step);
     if(-not $BaselineOnly){
         Case integration 'quoted absolute executable and file arguments survive nested shells' {
             $saved=$profile.commands.unit
-            $profile.commands.unit=(ShellQuote $node)+' '+(ShellQuote 'small tool/check.cjs')+' unit '+(ShellQuote $literal);SaveProfile
-            try{$r=RunShell (Join-Path $engine 'scripts/run_unit.sh');Assert-True $r.Success $r.Output}finally{$profile.commands.unit=$saved;SaveProfile}
+            $profile.commands.unit=(ShellQuote $node)+' '+(ShellQuote 'small tool/check.cjs')+' unit '+(ShellQuote $literal)
+            SaveProfile
+            try {
+                $r=RunShell (Join-Path $engine 'scripts/run_unit.sh')
+                Assert-True $r.Success $r.Output
+            } finally {
+                $profile.commands.unit=$saved
+                SaveProfile
+            }
         }
         Case security 'cycle recursion fails before creating a cycle lock or report' {
             $env:HARNESS_VALIDATION_ACTIVE='1'
-            try{$r=Invoke-HarnessPowerShellFile (Join-Path $engine 'scripts/run_harness_cycle.ps1') -AllowFailure;Assert-True (-not $r.Success -and $r.Output.Contains('recursive')) 'cycle recursion accepted'}finally{$env:HARNESS_VALIDATION_ACTIVE=$null}
+            try {
+                $r=Invoke-HarnessPowerShellFile (Join-Path $engine 'scripts/run_harness_cycle.ps1') -AllowFailure
+                Assert-True (-not $r.Success -and $r.Output.Contains('recursive')) 'cycle recursion accepted'
+            } finally {
+                $env:HARNESS_VALIDATION_ACTIVE=$null
+            }
         }
         Case security 'missing target profile fails instead of invoking default make' {
             $empty=Join-Path $testRoot 'unconfigured project';Ensure-HarnessDirectory $empty
@@ -174,7 +242,9 @@ console.log('tool verified '+step);
                     try{Get-HarnessStepCommand $root 'unit'|Out-Null}catch{$blocked=$true}
                     Assert-True $blocked 'invalid command accepted'
                 }
-                $blocked=$false;try{Get-HarnessStepCommand $root '../outside'|Out-Null}catch{$blocked=$true};Assert-True $blocked 'arbitrary step accepted'
+                $blocked=$false
+                try{Get-HarnessStepCommand $root '../outside'|Out-Null}catch{$blocked=$true}
+                Assert-True $blocked 'arbitrary step accepted'
             }finally{$profile.commands.unit=$saved;SaveProfile}
         }
         Case unit 'validation rejects success no-ops and masked failure' {
@@ -182,7 +252,8 @@ console.log('tool verified '+step);
             try{
                 foreach($value in @('echo pass','false || true')){
                     $profile.commands.unit=$value;SaveProfile;$blocked=$false
-                    try{Get-HarnessStepCommand $root 'unit'|Out-Null}catch{$blocked=$true};Assert-True $blocked 'unsafe validation accepted'
+                    try{Get-HarnessStepCommand $root 'unit'|Out-Null}catch{$blocked=$true}
+                    Assert-True $blocked 'unsafe validation accepted'
                 }
             }finally{$profile.commands.unit=$saved;SaveProfile}
         }
@@ -192,11 +263,21 @@ console.log('tool verified '+step);
         }
         Case unit 'root resolution accepts matching environment and preserves it' {
             $env:CODEX_HARNESS_ROOT=$root;$env:CODEX_GIT_WORKSPACE_ROOT=$root
-            try{Assert-True ((Get-HarnessBoundShellRoot (Join-Path $engine 'scripts')) -eq $root -and $env:CODEX_HARNESS_ROOT -eq $root) 'matching environment lost'}finally{$env:CODEX_HARNESS_ROOT=$null;$env:CODEX_GIT_WORKSPACE_ROOT=$null}
+            try {
+                Assert-True ((Get-HarnessBoundShellRoot (Join-Path $engine 'scripts')) -eq $root -and $env:CODEX_HARNESS_ROOT -eq $root) 'matching environment lost'
+            } finally {
+                $env:CODEX_HARNESS_ROOT=$null
+                $env:CODEX_GIT_WORKSPACE_ROOT=$null
+            }
         }
         Case integration 'explicit native runtime path works without slash rewriting by caller' {
             $env:CODEX_HARNESS_PWSH=Get-HarnessPowerShellExecutable
-            try{$r=RunShell (Join-Path $engine 'scripts/run_unit.sh');Assert-True $r.Success $r.Output}finally{$env:CODEX_HARNESS_PWSH=(Get-HarnessPowerShellExecutable).Replace('\','/')}
+            try {
+                $r=RunShell (Join-Path $engine 'scripts/run_unit.sh')
+                Assert-True $r.Success $r.Output
+            } finally {
+                $env:CODEX_HARNESS_PWSH=(Get-HarnessPowerShellExecutable).Replace('\','/')
+            }
         }
         Case security 'missing explicit PowerShell does not fall back or run tool' {
             $before=[IO.File]::ReadAllText((Join-Path $root 'tool_out/calls.jsonl'))
@@ -214,8 +295,10 @@ console.log('tool verified '+step);
             }finally{$env:CODEX_HARNESS_PWSH=(Get-HarnessPowerShellExecutable).Replace('\','/')}
         }
         Case security 'bridge refuses arbitrary entry point and help is side effect free' {
-            $r=RunShell (Join-Path $engine 'scripts/invoke_harness.sh') @('../../evil');Assert-True ($r.ExitCode -eq 2) 'arbitrary script allowed'
-            $r=RunShell (Join-Path $engine 'scripts/run_unit.sh') @('--help');Assert-True ($r.Success -and $r.Output.Contains('--preview')) 'help unavailable'
+            $r=RunShell (Join-Path $engine 'scripts/invoke_harness.sh') @('../../evil')
+            Assert-True ($r.ExitCode -eq 2) 'arbitrary script allowed'
+            $r=RunShell (Join-Path $engine 'scripts/run_unit.sh') @('--help')
+            Assert-True ($r.Success -and $r.Output.Contains('--preview')) 'help unavailable'
         }
     }
     Case unit 'Windows wrapper commands run as the checked-in POSIX wrapper on POSIX hosts' {
@@ -234,7 +317,15 @@ console.log('tool verified '+step);
             Assert-True ($r.Success -and $r.Output.Contains('wrapper check')) $r.Output
         }
     }
-}finally{$env:PATH=$oldPath;$env:CODEX_HARNESS_PWSH=$oldPs;$env:CODEX_HARNESS_ROOT=$oldRoot;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace;$env:HARNESS_VALIDATION_ACTIVE=$oldActive;$env:HARNESS_CI_MODE=$oldCi;$env:HARNESS_NOTIFY_DISABLED=$oldNotify}
+}finally{
+    $env:PATH=$oldPath
+    $env:CODEX_HARNESS_PWSH=$oldPs
+    $env:CODEX_HARNESS_ROOT=$oldRoot
+    $env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace
+    $env:HARNESS_VALIDATION_ACTIVE=$oldActive
+    $env:HARNESS_CI_MODE=$oldCi
+    $env:HARNESS_NOTIFY_DISABLED=$oldNotify
+}
 Write-Utf8File (Join-Path $testRoot 'results.json') ($results.ToArray()|ConvertTo-Json -Depth 8)
 $failed=@($results|Where-Object{-not $_.passed}).Count
 Write-Output "Shell results: $($results.Count-$failed)/$($results.Count) passed; artifacts: $testRoot"

@@ -17,7 +17,10 @@ $results = New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    catch {
+        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
 function Invoke-FixtureGit([string]$Root, [string[]]$Arguments) {
     $result = Invoke-HarnessProcess git (@('-C', $Root, '-c', 'core.hooksPath=', '-c', 'user.name=Policy Test', '-c', 'user.email=policy@example.invalid') + $Arguments)
@@ -98,7 +101,11 @@ try {
             Assert-True (-not $message.Contains('make')) "$stage mentions make fallback"
         }
         $message = ''
-        try { Get-GitGateCommand -RootDir $bare -Stage 'feature' -Owner 'manager-harness' | Out-Null } catch { $message = $_.Exception.Message }
+        try {
+            Get-GitGateCommand -RootDir $bare -Stage 'feature' -Owner 'manager-harness' | Out-Null
+        } catch {
+            $message = $_.Exception.Message
+        }
         Assert-True ($message -like '*owners.manager-harness.validation*') "feature gate message: $message"
     }
     Test-Case 'self workflow gate commands use the self gate script' {
@@ -174,7 +181,10 @@ try {
     Test-Case 'preflight rejects owners that collide with reserved branch names' {
         $profilePath = Join-Path $profiled 'project/configs/project_profile.json'
         $profile = Get-Content -Raw -Encoding UTF8 -LiteralPath $profilePath | ConvertFrom-Json
-        $profile.owners | Add-Member -NotePropertyName 'test' -NotePropertyValue ([pscustomobject]@{ validation = 'fixture-validation'; work_area = 'src' })
+        $profile.owners | Add-Member -NotePropertyName 'test' -NotePropertyValue ([pscustomobject]@{
+            validation = 'fixture-validation'
+            work_area = 'src'
+        })
         Write-Utf8File $profilePath ($profile | ConvertTo-Json -Depth 20)
         $r = Invoke-HarnessPowerShellFile -FilePath (Join-Path $profiled 'scripts/run_harness_preflight.ps1') -AllowFailure
         $text = $r.Output
@@ -219,7 +229,27 @@ if ($method -eq 'POST' -or $method -eq 'PUT') {
 }
 exit 1
 '@
-    $mainRuleset = [pscustomobject]@{ id = 100; name = 'Harness Main Protection'; target = 'branch'; enforcement = 'active'; conditions = @{ ref_name = @{ include = @('refs/heads/main'); exclude = @() } }; rules = @(@{ type = 'deletion' }, @{ type = 'non_fast_forward' }, @{ type = 'pull_request'; parameters = @{ required_approving_review_count = 0 } }, @{ type = 'required_status_checks'; parameters = @{ strict_required_status_checks_policy = $true; required_status_checks = @(@{ context = 'Harness CI' }) } }) }
+    $mainRuleset = [pscustomobject]@{
+        id = 100
+        name = 'Harness Main Protection'
+        target = 'branch'
+        enforcement = 'active'
+        conditions = @{ ref_name = @{ include = @('refs/heads/main'); exclude = @() } }
+        rules = @(@{
+            type = 'deletion'
+        }, @{
+            type = 'non_fast_forward'
+        }, @{
+            type = 'pull_request'
+            parameters = @{ required_approving_review_count = 0 }
+        }, @{
+            type = 'required_status_checks'
+            parameters = @{
+                strict_required_status_checks_policy = $true
+                required_status_checks = @(@{ context = 'Harness CI' })
+            }
+        })
+    }
     function Reset-FakeGh([object[]]$Rulesets) {
         Get-ChildItem -LiteralPath $ghState -File | Remove-Item -Force
         [IO.File]::WriteAllText((Join-Path $ghState 'rulesets.json'), (ConvertTo-Json -InputObject @($Rulesets) -Depth 20))
@@ -271,12 +301,19 @@ exit 1
     # dispatch's orchestration entry point.
     $dispatchAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'seed_promotion.ps1'), [ref]$null, [ref]$null)
     foreach ($name in @('Test-SeedAssignmentPromoted', 'Remove-MergedSeedAssignmentBranch')) {
-        $definition = $dispatchAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+        $definition = $dispatchAst.Find({
+            param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+        }, $true)
         . ([scriptblock]::Create($definition.Extent.Text))
     }
     $seed = New-PolicyFixture 'seed promotion [safe]' -WithSelf
     # Seed functions read run settings from the context that New-SeedRunContext builds in production.
-    $seedRun = [pscustomobject]@{ RootDir = $seed; GitConfig = (Get-GitWorkflowConfig -RootDir $seed); KeepMergedAssignmentBranches = $false }
+    $seedRun = [pscustomobject]@{
+        RootDir = $seed
+        GitConfig = (Get-GitWorkflowConfig -RootDir $seed)
+        KeepMergedAssignmentBranches = $false
+    }
     function New-SeedAssignmentBranch([string]$AssignmentId, [string]$FileName, [switch]$Merge) {
         $branch = "agent-tests/$AssignmentId"
         $worktree = Get-GitAssignmentWorktreePath -RootDir $seed -Owner 'agent-tests' -AssignmentId $AssignmentId
@@ -289,7 +326,11 @@ exit 1
             Invoke-FixtureGit $seed @('merge', '-q', '--no-ff', '-m', "merge $AssignmentId", $branch) | Out-Null
             Invoke-FixtureGit $seed @('checkout', '-q', 'main') | Out-Null
         }
-        return [pscustomobject]@{ Branch = $branch; Worktree = $worktree; Head = (Invoke-FixtureGit $seed @('rev-parse', $branch)) }
+        return [pscustomobject]@{
+            Branch = $branch
+            Worktree = $worktree
+            Head = (Invoke-FixtureGit $seed @('rev-parse', $branch))
+        }
     }
 
     Test-Case 'assignment branches start from dev once dev exists (F-10)' {
@@ -318,7 +359,10 @@ exit 1
     }
     Test-Case 'run refuses to start when the dev checkout is dirty (F-13)' {
         foreach ($name in @('Assert-SeedDevCheckoutReady', 'Invoke-InWorkspace')) {
-            $definition = $dispatchAst.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+            $definition = $dispatchAst.Find({
+                param($node)
+                $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+            }, $true)
             . ([scriptblock]::Create($definition.Extent.Text))
         }
         $devCheck = New-PolicyFixture 'dev checkout [safe]' -WithSelf
@@ -339,8 +383,20 @@ exit 1
         $statePath = Get-GitWorkflowResolvedPath -RootDir $seed -Name 'state_file'
         Ensure-HarnessDirectory (Split-Path -Parent $statePath)
         $state = @{ version = 1; validations = @(); approvals = @(); promotions = @(
-                @{ id = 'p1'; status = 'authorized'; source_branch = $promoted.Branch; target_branch = 'dev'; source_head = $promoted.Head },
-                @{ id = 'p2'; status = 'authorized'; source_branch = $pending.Branch; target_branch = 'dev'; source_head = $pending.Head }) }
+                @{
+                    id = 'p1'
+                    status = 'authorized'
+                    source_branch = $promoted.Branch
+                    target_branch = 'dev'
+                    source_head = $promoted.Head
+                },
+                @{
+                    id = 'p2'
+                    status = 'authorized'
+                    source_branch = $pending.Branch
+                    target_branch = 'dev'
+                    source_head = $pending.Head
+                }) }
         Write-Utf8File $statePath ($state | ConvertTo-Json -Depth 6)
         Assert-True (Test-SeedAssignmentPromoted -Run $seedRun -FeatureBranch $promoted.Branch) 'merged promotion not detected'
         Assert-True (-not (Test-SeedAssignmentPromoted -Run $seedRun -FeatureBranch $pending.Branch)) 'authorized but unmerged promotion treated as done'

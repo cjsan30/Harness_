@@ -1,7 +1,9 @@
 # Fixed provider registry. Never load an adapter path or function from profile/log data.
 function Assert-HarnessProviderContract($Contract) {
     if($null -eq $Contract -or -not (Test-HarnessUsageInteger $Contract.version) -or $Contract.version -ne 1 -or $Contract.provider -cnotin @('codex','claude')) {throw 'unsupported provider contract; execution refused'}
-    foreach($field in $Contract.PSObject.Properties.Name){if($field -cnotin @('version','provider','requested_model')){throw 'unknown provider contract field'}}
+    foreach($field in $Contract.PSObject.Properties.Name){
+        if($field -cnotin @('version','provider','requested_model')){throw 'unknown provider contract field'}
+    }
     if($null -ne $Contract.requested_model -and $Contract.requested_model -isnot [string]){throw 'invalid requested model in provider contract'}
 }
 
@@ -11,7 +13,9 @@ function Get-HarnessConfiguredProvider([string]$RootDir) {
     if($null -eq $selection){return 'codex'}
     $value=$selection.Value
     if($null -eq $value -or -not (Test-HarnessUsageInteger $value.version) -or $value.version -ne 1 -or $value.name -cnotin @('codex','claude')){throw 'unsupported worker_provider configuration; no fallback attempted'}
-    foreach($field in $value.PSObject.Properties.Name){if($field -cnotin @('version','name')){throw 'unknown worker_provider configuration field'}}
+    foreach($field in $value.PSObject.Properties.Name){
+        if($field -cnotin @('version','name')){throw 'unknown worker_provider configuration field'}
+    }
     return $value.name
 }
 
@@ -19,14 +23,32 @@ function Get-HarnessWorkerProviderContract($WorkerRecord) {
     $property=$WorkerRecord.PSObject.Properties['provider_contract']
     if($null -ne $property){Assert-HarnessProviderContract $property.Value;return $property.Value}
     # Only records from the historically Codex-only engine use this compatibility path.
-    return [pscustomobject]@{version=1;provider='codex';requested_model=(Get-CodexRequestedModel @($WorkerRecord.arguments))}
+    return [pscustomobject]@{
+        version = 1
+        provider = 'codex'
+        requested_model = (Get-CodexRequestedModel @($WorkerRecord.arguments))
+    }
 }
 
 function New-HarnessProviderLaunch([string]$Provider,[string]$Workspace,[string]$LastMessageFile,[string]$Model,[switch]$Ephemeral) {
-    $contract=[pscustomobject]@{version=1;provider=$Provider;requested_model=$(if(-not [string]::IsNullOrWhiteSpace($Model)){$Model}else{$null})}
+    $contract = [pscustomobject]@{
+        version = 1
+        provider = $Provider
+        requested_model = $(if(-not [string]::IsNullOrWhiteSpace($Model)){$Model}else{$null})
+    }
     Assert-HarnessProviderContract $contract
-    $launch=if($Provider -ceq 'claude'){New-ClaudeProviderLaunch $Model -Ephemeral:$Ephemeral}else{New-CodexProviderLaunch $Workspace $LastMessageFile $Model -Ephemeral:$Ephemeral}
-    return [pscustomobject]@{contract=$contract;executable=$launch.executable;arguments=$launch.arguments;input_mode='stdin';output_mode='jsonl'}
+    $launch = if ($Provider -ceq 'claude') {
+        New-ClaudeProviderLaunch $Model -Ephemeral:$Ephemeral
+    } else {
+        New-CodexProviderLaunch $Workspace $LastMessageFile $Model -Ephemeral:$Ephemeral
+    }
+    return [pscustomobject]@{
+        contract = $contract
+        executable = $launch.executable
+        arguments = $launch.arguments
+        input_mode = 'stdin'
+        output_mode = 'jsonl'
+    }
 }
 
 function Get-HarnessProviderVersion($Launch) {
@@ -53,8 +75,15 @@ function Export-HarnessProviderLastMessage($WorkerRecord,[string]$LogPath,[strin
 function Get-HarnessProviderResult($WorkerRecord,[string]$LogPath,[int]$ExitCode) {
     $contract=Get-HarnessWorkerProviderContract $WorkerRecord
     if($contract.provider -ceq 'claude'){
-        $parsed=Get-ClaudeOutputFromLog $LogPath $ExitCode;$protocol=$parsed.response_status;$usage=$parsed.usage;$reportedUsage=$parsed.reported_usage
-    }else{$protocol=Get-CodexResponseStatus $LogPath;$usage=Get-CodexUsageFromLog $LogPath $ExitCode;$reportedUsage=$null}
+        $parsed=Get-ClaudeOutputFromLog $LogPath $ExitCode
+        $protocol=$parsed.response_status
+        $usage=$parsed.usage
+        $reportedUsage=$parsed.reported_usage
+    }else{
+        $protocol=Get-CodexResponseStatus $LogPath
+        $usage=Get-CodexUsageFromLog $LogPath $ExitCode
+        $reportedUsage=$null
+    }
     $errorKind=Get-HarnessProviderErrorKind $contract.provider $protocol $ExitCode
     return [pscustomobject]@{
         version=1;provider=$contract.provider;invocation_id=$WorkerRecord.invocation_id;exit_code=$ExitCode
@@ -74,15 +103,21 @@ function Assert-HarnessProviderResult($Result,$Contract,[string]$InvocationId,$E
     $expected=if($errorKind -cne 'none'){'failed'}else{'succeeded'}
     if($Result.execution_status -cne $expected -or $Result.error_kind -cne $errorKind -or $Result.usage.status -cnotin @('known','unknown')){throw 'inconsistent provider result'}
     if($Result.usage.status -ceq 'known'){
-        foreach($name in @('input_tokens','cached_input_tokens','output_tokens')){if(-not (Test-HarnessUsageInteger $Result.usage.$name)){throw 'invalid provider token count'}}
+        foreach($name in @('input_tokens','cached_input_tokens','output_tokens')){
+            if(-not (Test-HarnessUsageInteger $Result.usage.$name)){throw 'invalid provider token count'}
+        }
         if($Result.usage.cached_input_tokens -gt $Result.usage.input_tokens -or $expected -eq 'failed'){throw 'inconsistent provider usage'}
     }else{
-        foreach($name in @('input_tokens','cached_input_tokens','output_tokens')){if($null -ne $Result.usage.$name){throw 'unknown provider usage must contain null counts'}}
+        foreach($name in @('input_tokens','cached_input_tokens','output_tokens')){
+            if($null -ne $Result.usage.$name){throw 'unknown provider usage must contain null counts'}
+        }
     }
     # Optional: usage the provider reported for a failed invocation (older results lack it).
     if($null -ne $Result.PSObject.Properties['reported_usage'] -and $null -ne $Result.reported_usage){
         if($Result.usage.status -ceq 'known' -or $Result.reported_usage.status -cne 'reported_on_failure'){throw 'reported usage is only valid for a failed invocation'}
-        foreach($name in @('input_tokens','cached_input_tokens','output_tokens')){if(-not (Test-HarnessUsageInteger $Result.reported_usage.$name)){throw 'invalid reported token count'}}
+        foreach($name in @('input_tokens','cached_input_tokens','output_tokens')){
+            if(-not (Test-HarnessUsageInteger $Result.reported_usage.$name)){throw 'invalid reported token count'}
+        }
         if($Result.reported_usage.cached_input_tokens -gt $Result.reported_usage.input_tokens){throw 'inconsistent reported usage'}
     }
 }

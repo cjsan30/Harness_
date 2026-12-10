@@ -65,7 +65,15 @@ function New-SeedRunContext {
     # A live run launches paid workers; automatic Git advance additionally promotes into dev.
     $run.Live = $run.InvokeCodex -and -not $run.DryRun -and -not $run.PreflightOnly
     $run.AutoAdvance = $run.Live -and -not $run.SkipAutoAdvanceGit
-    $run.InvokeMode = if ($run.PreflightOnly) { "preflight" } elseif ($run.DryRun) { "dry_run" } elseif ($run.InvokeCodex) { "live" } else { "create_only" }
+    $run.InvokeMode = if ($run.PreflightOnly) {
+        "preflight"
+    } elseif ($run.DryRun) {
+        "dry_run"
+    } elseif ($run.InvokeCodex) {
+        "live"
+    } else {
+        "create_only"
+    }
 
     Ensure-HarnessDirectory -Path $run.SeedPlansDir
     Ensure-HarnessDirectory -Path $run.DispatchPackets
@@ -144,7 +152,9 @@ function Assert-SeedEnvironmentReady {
     )
 
     $readiness = Get-HarnessEnvironmentReadiness $Run.RootDir -Repair
-    foreach ($item in @($readiness.requirements | Where-Object { $_.state -eq 'repaired' })) { Write-Output "environment repaired: $($item.id): $($item.message)" }
+    foreach ($item in @($readiness.requirements | Where-Object { $_.state -eq 'repaired' })) {
+        Write-Output "environment repaired: $($item.id): $($item.message)"
+    }
     if ($readiness.status -eq "undeclared") {
         Write-Output "warning: the profile declares no environment requirements; tool problems will stop the run instead of being repaired"
     }

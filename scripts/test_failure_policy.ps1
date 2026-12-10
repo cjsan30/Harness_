@@ -13,24 +13,55 @@ function Reject([scriptblock]$Body,[string]$Like=''){
     Assert-True ($null -ne $message) 'expected rejection'
     if($Like){Assert-True ($message -like $Like) "unexpected rejection: $message"}
 }
-function Case([string]$Kind,[string]$Name,[scriptblock]$Body){try{& $Body;$results.Add(@{kind=$Kind;name=$Name;passed=$true});Write-Output "PASS [$Kind] $Name"}catch{$results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"}}
+function Case([string]$Kind,[string]$Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{kind=$Kind;name=$Name;passed=$true})
+        Write-Output "PASS [$Kind] $Name"
+    } catch {
+        $results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"
+    }
+}
 function Fixture($Policy=@{}){
     $root=Join-Path $testRoot ('failure [safe] '+[Guid]::NewGuid().ToString('N'))
-    Write-Utf8File (Join-Path $root 'harness/project/configs/project_profile.json') (@{execution_policy=$Policy}|ConvertTo-Json -Depth 8)
+    Write-Utf8File (Join-Path $root 'harness/project/configs/project_profile.json') (@{
+        execution_policy = $Policy
+    }|ConvertTo-Json -Depth 8)
     Ensure-HarnessDirectory (Join-Path $root 'harness/configs')
     Copy-Item -LiteralPath (Join-Path $source 'configs/known_errors.json') -Destination (Join-Path $root 'harness/configs/known_errors.json')
     return $root
 }
 function Worker([string]$Id='task',$Extra=@{}){
-    $record=[pscustomobject]@{invocation_id=[Guid]::NewGuid().ToString('N');assignment_id=$Id;owner='tester';exit_code=0;timed_out=$false;provider_result=[pscustomobject]@{error_kind='none'};arguments=@('exec','--json','-m','fixture-model')}
+    $record = [pscustomobject]@{
+        invocation_id = [Guid]::NewGuid().ToString('N')
+        assignment_id = $Id
+        owner = 'tester'
+        exit_code = 0
+        timed_out = $false
+        provider_result = [pscustomobject]@{error_kind='none'}
+        arguments = @('exec','--json','-m','fixture-model')
+    }
     foreach($key in $Extra.Keys){$record|Add-Member -NotePropertyName $key -NotePropertyValue $Extra[$key] -Force}
     return $record
 }
-function Log([string]$Body){$path=Join-Path $testRoot ([Guid]::NewGuid().ToString('N')+'.log');Write-Utf8File $path $Body;return $path}
+function Log([string]$Body) {
+    $path=Join-Path $testRoot ([Guid]::NewGuid().ToString('N')+'.log')
+    Write-Utf8File $path $Body
+    return $path
+}
 function Evidence([string]$Root,$Worker,[string]$Text){
     $directory=Get-AssignmentEvidenceDirectory $Root;$id=[Guid]::NewGuid().ToString('N')
     Write-Utf8File (Join-Path $directory ($id+'.log')) $Text
-    Write-Utf8File (Join-Path $directory ($id+'.json')) (@{version=1;id=$id;assignment_id=$Worker.assignment_id;invocation_id=$Worker.invocation_id;status='fail';started_at=[DateTime]::UtcNow.ToString('o');log=(Get-RelativeProjectPath $Root (Join-Path $directory ($id+'.log')))}|ConvertTo-Json)
+    Write-Utf8File (Join-Path $directory ($id+'.json')) (@{
+        version = 1
+        id = $id
+        assignment_id = $Worker.assignment_id
+        invocation_id = $Worker.invocation_id
+        status = 'fail'
+        started_at = [DateTime]::UtcNow.ToString('o')
+        log = (Get-RelativeProjectPath $Root (Join-Path $directory ($id+'.log')))
+    }|ConvertTo-Json)
 }
 function Classify([string]$Root,$Worker,[string]$LogBody='',[string]$LastMessage=''){
     $log=if($LogBody){Log $LogBody}else{''}
@@ -42,13 +73,29 @@ function Reserve([string]$Root,[string]$Id='task'){
     return $worker
 }
 $denied='{"type":"result","subtype":"success","is_error":false,"session_id":"s","result":"blocked","terminal_reason":"completed","usage":{"input_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output_tokens":1},"permission_denials":[{"tool_name":"Bash","tool_input":{"command":"./gradlew test"}}]}'
-function ErrorResult([string]$Text){return '{"type":"result","subtype":"success","is_error":true,"session_id":"s","result":'+($Text|ConvertTo-Json)+'}'}
+function ErrorResult([string]$Text) {
+    return '{"type":"result","subtype":"success","is_error":true,"session_id":"s","result":'+($Text|ConvertTo-Json)+'}'
+}
 
 Case unit 'catalog loads engine defaults and a project entry replaces one by id' {
     $root=Fixture
     $catalog=@(Get-HarnessKnownErrorCatalog $root)
     Assert-True (@($catalog|Where-Object{$_.id -eq 'docker-unavailable' -and $_.repair -eq 'docker-start'}).Count -eq 1) 'engine Docker entry missing'
-    $project=@{version=1;entries=@(@{id='docker-unavailable';class='environment';sources=@('validation');match_any=@('custom docker text');repair=$null},@{id='redis-down';class='environment';sources=@('validation');match_any=@('Connection refused: localhost/127.0.0.1:6379')})}
+    $project = @{
+        version = 1
+        entries = @(@{
+            id = 'docker-unavailable'
+            class = 'environment'
+            sources = @('validation')
+            match_any = @('custom docker text')
+            repair = $null
+        },@{
+            id = 'redis-down'
+            class = 'environment'
+            sources = @('validation')
+            match_any = @('Connection refused: localhost/127.0.0.1:6379')
+        })
+    }
     Write-Utf8File (Join-Path $root 'harness/project/configs/known_errors.json') ($project|ConvertTo-Json -Depth 6)
     $catalog=@(Get-HarnessKnownErrorCatalog $root)
     $docker=@($catalog|Where-Object{$_.id -eq 'docker-unavailable'})
@@ -63,7 +110,10 @@ Case security 'malformed catalog entries are refused' {
         @{id='x-bad';class='environment';sources=@('validation');match_any=@('some text');run='rm -rf /'},
         @{id='../escape';class='environment';sources=@('validation');match_any=@('some text')})){
         $root=Fixture
-        Write-Utf8File (Join-Path $root 'harness/project/configs/known_errors.json') (@{version=1;entries=@($entry)}|ConvertTo-Json -Depth 6)
+        Write-Utf8File (Join-Path $root 'harness/project/configs/known_errors.json') (@{
+            version = 1
+            entries = @($entry)
+        }|ConvertTo-Json -Depth 6)
         Reject {Get-HarnessKnownErrorCatalog $root}
     }
 }
@@ -78,24 +128,40 @@ Case unit 'signature ignores paths and line numbers but separates different erro
 Case unit 'permission denials stop without counting and name the denied command' {
     $root=Fixture;$c=Classify $root (Worker) $denied
     Assert-True ($c.class -eq 'permission' -and -not $c.counts_toward_assignment_limit -and ($c.details -join ' ').Contains('./gradlew test')) "wrong: $($c|ConvertTo-Json -Compress)"
-    Assert-True ((Get-HarnessFailureDecision $c ([pscustomobject]@{attempts=@()})).action -eq 'stop_needs_operator') 'permission did not stop'
+    Assert-True ((Get-HarnessFailureDecision $c ([pscustomobject]@{
+        attempts = @()
+    })).action -eq 'stop_needs_operator') 'permission did not stop'
 }
 Case unit 'a refused completion record outranks incidental permission denials' {
     $root=Fixture
     $tool='{"type":"user","message":{"content":[{"type":"tool_result","content":"Exception: completion has no unique execution evidence; validation required"}]}}'
     $c=Classify $root (Worker) ($tool+"`n"+$denied)
     Assert-True ($c.class -eq 'environment' -and $c.kind -eq 'harness-completion-rejected' -and -not $c.counts_toward_assignment_limit -and ($c.details -join ' ').Contains('./gradlew test')) "wrong: $($c|ConvertTo-Json -Compress)"
-    Assert-True ((Get-HarnessFailureDecision $c ([pscustomobject]@{attempts=@()})).action -eq 'stop_needs_operator') 'refused completion did not stop for an operator'
+    Assert-True ((Get-HarnessFailureDecision $c ([pscustomobject]@{
+        attempts = @()
+    })).action -eq 'stop_needs_operator') 'refused completion did not stop for an operator'
 }
 Case unit 'provider usage limit stops as a budget stop and outages are retried' {
     $root=Fixture
-    $limit=Classify $root (Worker -Extra @{provider_result=[pscustomobject]@{error_kind='provider_error'}}) (ErrorResult 'Claude AI usage limit reached, resets 3pm')
+    $limit=Classify $root (Worker -Extra @{
+        provider_result = [pscustomobject]@{error_kind='provider_error'}
+    }) (ErrorResult 'Claude AI usage limit reached, resets 3pm')
     Assert-True ($limit.class -eq 'provider' -and $limit.kind -eq 'usage_limit' -and -not $limit.counts_toward_assignment_limit) 'usage limit not recognized'
-    Assert-True ((Get-HarnessFailureDecision $limit ([pscustomobject]@{attempts=@()})).action -eq 'stop_budget') 'usage limit did not stop as budget'
-    $busy=Classify $root (Worker -Extra @{provider_result=[pscustomobject]@{error_kind='provider_error'}}) (ErrorResult 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}')
-    Assert-True ($busy.kind -eq 'overloaded' -and (Get-HarnessFailureDecision $busy ([pscustomobject]@{attempts=@()})).action -eq 'provider_retry') 'outage not retried'
-    $auth=Classify $root (Worker -Extra @{provider_result=[pscustomobject]@{error_kind='provider_error'}}) (ErrorResult 'Invalid API key · Please run /login')
-    Assert-True ($auth.kind -eq 'auth' -and (Get-HarnessFailureDecision $auth ([pscustomobject]@{attempts=@()})).action -eq 'stop_needs_operator') 'auth problem was retried'
+    Assert-True ((Get-HarnessFailureDecision $limit ([pscustomobject]@{
+        attempts = @()
+    })).action -eq 'stop_budget') 'usage limit did not stop as budget'
+    $busy=Classify $root (Worker -Extra @{
+        provider_result = [pscustomobject]@{error_kind='provider_error'}
+    }) (ErrorResult 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}')
+    Assert-True ($busy.kind -eq 'overloaded' -and (Get-HarnessFailureDecision $busy ([pscustomobject]@{
+        attempts = @()
+    })).action -eq 'provider_retry') 'outage not retried'
+    $auth=Classify $root (Worker -Extra @{
+        provider_result = [pscustomobject]@{error_kind='provider_error'}
+    }) (ErrorResult 'Invalid API key · Please run /login')
+    Assert-True ($auth.kind -eq 'auth' -and (Get-HarnessFailureDecision $auth ([pscustomobject]@{
+        attempts = @()
+    })).action -eq 'stop_needs_operator') 'auth problem was retried'
 }
 Case security 'provider texts in tool output or a normal result are not provider failures' {
     $root=Fixture;$worker=Worker
@@ -136,8 +202,10 @@ Case unit 'failed validation counts and repeats stop early' {
 }
 Case integration 'only implementation failures use up attempts and grants add more' {
     $root=Fixture @{max_attempts_per_assignment=2}
-    $a=Reserve $root;$null=Save-HarnessAttemptClassification $root $a (New-HarnessFailureClassification 'permission' 'denied' 'denied')
-    $b=Reserve $root;$null=Save-HarnessAttemptClassification $root $b (New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker')
+    $a=Reserve $root
+    $null=Save-HarnessAttemptClassification $root $a (New-HarnessFailureClassification 'permission' 'denied' 'denied')
+    $b=Reserve $root
+    $null=Save-HarnessAttemptClassification $root $b (New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker')
     $c=Reserve $root
     $status=Get-HarnessAssignmentAttemptStatus $root 'task'
     Assert-True ($status.invocations -eq 3 -and $status.counted -eq 1 -and $status.remaining -eq 1) "wrong status: $($status|ConvertTo-Json -Compress)"
@@ -154,9 +222,12 @@ Case security 'grants and failure history fail closed when invalid' {
     Reject {Add-HarnessAttemptGrant $root 'task' 11 'reason'}
     Reject {Add-HarnessAttemptGrant $root 'task' 1 '  '}
     Reject {Add-HarnessAttemptGrant $root '../task' 1 'reason'}
-    $worker=Reserve $root;$null=Save-HarnessAttemptClassification $root $worker (New-HarnessFailureClassification 'permission' 'denied' 'denied')
+    $worker=Reserve $root
+    $null=Save-HarnessAttemptClassification $root $worker (New-HarnessFailureClassification 'permission' 'denied' 'denied')
     $path=Join-Path (Get-HarnessFailureStateDirectory $root) 'task.json'
-    $history=[IO.File]::ReadAllText($path)|ConvertFrom-Json;$history.attempts[0].counts_toward_assignment_limit=$false;$history.attempts[0].class='implementation'
+    $history=[IO.File]::ReadAllText($path)|ConvertFrom-Json
+    $history.attempts[0].counts_toward_assignment_limit=$false
+    $history.attempts[0].class='implementation'
     Write-Utf8File $path ($history|ConvertTo-Json -Depth 8)
     Reject {New-HarnessUsageReservation $root (Worker)}
     Write-Utf8File $path '{broken'
@@ -178,7 +249,9 @@ Case unit 'classification errors fall back to a counted failure' {
 Case integration 'a real invocation records its class, summary and its own log copy' {
     $root=Join-Path $testRoot ('invoke [safe] '+[Guid]::NewGuid().ToString('N'));$engine=Join-Path $root 'harness'
     Ensure-HarnessDirectory $engine
-    foreach($dir in @('scripts','configs')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse}
+    foreach($dir in @('scripts','configs')){
+        Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse
+    }
     $profile=[IO.File]::ReadAllText((Join-Path $source 'configs/project_profile.template.json'))|ConvertFrom-Json
     $profile.worker_provider.name='claude'
     Write-Utf8File (Join-Path $engine 'project/configs/project_profile.json') ($profile|ConvertTo-Json -Depth 20)
@@ -204,7 +277,11 @@ Case integration 'a real invocation records its class, summary and its own log c
         Assert-True (Test-Path -LiteralPath (Join-Path $engine ("reports/agent_runs/task__"+$worker.invocation_id+"__run.log"))) 'per-invocation log missing'
         $prompt=[IO.File]::ReadAllText((Join-Path $engine 'reports/agent_runs/task__prompt.md'))
         Assert-True ($prompt.Contains('HARNESS_NEEDS_INPUT:')) 'prompt lacks the missing-information marker'
-    }finally{$env:CODEX_HARNESS_ROOT=$oldRoot;$env:HARNESS_CLAUDE_PATH=$oldPath;$env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace}
+    }finally{
+        $env:CODEX_HARNESS_ROOT=$oldRoot
+        $env:HARNESS_CLAUDE_PATH=$oldPath
+        $env:CODEX_GIT_WORKSPACE_ROOT=$oldWorkspace
+    }
 }
 
 Case unit 'failure memo keeps the latest two attempts, folds repeats and older ones' {
@@ -227,7 +304,10 @@ Case security 'failure memo stays under its cap and masks secrets in notes' {
     Assert-True ($note.Count -eq 5 -and -not ($note -join ' ').Contains('sk-proj-abcdef') -and ($note -join ' ').Contains('[REDACTED]')) "note not limited or masked: $($note -join ' | ')"
     $long='x'*190
     for($i=0;$i -lt 6;$i++){
-        $c=New-HarnessFailureClassification 'implementation' 'validation_failed' 'failed' $null ([pscustomobject]@{id=('sig'+$i);lines=@()})
+        $c=New-HarnessFailureClassification 'implementation' 'validation_failed' 'failed' $null ([pscustomobject]@{
+            id = ('sig'+$i)
+            lines = @()
+        })
         $c|Add-Member -NotePropertyName excerpt -NotePropertyValue @(1..5|ForEach-Object{"error $_ $long"}) -Force
         $c|Add-Member -NotePropertyName worker_note -NotePropertyValue @(1..5|ForEach-Object{"note $_ $long"}) -Force
         $null=Save-HarnessAttemptClassification $root (Worker) $c
@@ -239,17 +319,30 @@ Case security 'failure memo stays under its cap and masks secrets in notes' {
 # Dispatcher decisions: the production retry loop is loaded without running dispatch.
 $dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'seed_retry.ps1'),[ref]$null,[ref]$null)
 foreach($name in @('Get-LatestAttemptFailure','New-WorkerOutcome','Invoke-AssignmentWorkerWithRetry')){
-    $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
+    $definition=$dispatchAst.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    },$true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
 # Seed functions read run settings from the context that New-SeedRunContext builds in production.
 $script:scenario=$null;$script:launches=0;$script:requeues=0
 $script:lifecycleFile=$null
-function Get-AssignmentLifecycleRecord($Run,$Owner,$AssignmentId){if($script:lifecycleFile){return [pscustomobject]@{State='done';Result='fail';File=$script:lifecycleFile}};return [pscustomobject]@{State='done';Result=$script:lastResult}}
+function Get-AssignmentLifecycleRecord($Run,$Owner,$AssignmentId) {
+    if($script:lifecycleFile){return [pscustomobject]@{State='done';Result='fail';File=$script:lifecycleFile}}
+    return [pscustomobject]@{State='done';Result=$script:lastResult}
+}
 function Requeue-FailedAssignment($Run,$Owner,$AssignmentId,$NextAttempt,$FailureContext){$script:requeues++}
 function Invoke-AssignmentWorker($Run,$Owner,$CurrentAssignmentId){
     $step=$script:scenario[$script:launches];$script:launches++
-    if($step -eq 'budget'){$script:lastResult='pending';return [pscustomobject]@{Success=$false;ExitCode=1;Output='execution budget reached: max_invocations (12 of 12 invocations used)'}}
+    if($step -eq 'budget'){
+        $script:lastResult='pending'
+        return [pscustomobject]@{
+            Success = $false
+            ExitCode = 1
+            Output = 'execution budget reached: max_invocations (12 of 12 invocations used)'
+        }
+    }
     if($step -eq 'pass'){$script:lastResult='pass';return [pscustomobject]@{Success=$true;ExitCode=0;Output='ok'}}
     $worker=Worker $CurrentAssignmentId;$worker|Add-Member -NotePropertyName version -NotePropertyValue 1 -Force
     $worker|Add-Member -NotePropertyName root -NotePropertyValue ([IO.Path]::GetFullPath($rootDir)) -Force
@@ -267,7 +360,20 @@ function Invoke-AssignmentWorker($Run,$Owner,$CurrentAssignmentId){
 }
 function Run-Scenario([string[]]$Steps,[int]$MaxAttempts=3){
     $script:rootDir=Fixture;$script:scenario=$Steps;$script:launches=0;$script:requeues=0
-    $script:Run=[pscustomobject]@{RootDir=$script:rootDir;DryRun=$false;PreflightOnly=$false;Ephemeral=$false;Model='';ProviderRetryDelaySeconds=0;ProviderRetryLimit=2;EnvironmentRepairLimit=2;MaxWorkerAttempts=$MaxAttempts;AgentRunsDir=(Join-Path $script:rootDir 'harness/reports/agent_runs');AssignmentLog=(Join-Path $script:rootDir 'harness/reports/assignment_log.md');DispatchPackets=(Join-Path $script:rootDir 'harness/reports/dispatch_packets')}
+    $script:Run = [pscustomobject]@{
+        RootDir = $script:rootDir
+        DryRun = $false
+        PreflightOnly = $false
+        Ephemeral = $false
+        Model = ''
+        ProviderRetryDelaySeconds = 0
+        ProviderRetryLimit = 2
+        EnvironmentRepairLimit = 2
+        MaxWorkerAttempts = $MaxAttempts
+        AgentRunsDir = (Join-Path $script:rootDir 'harness/reports/agent_runs')
+        AssignmentLog = (Join-Path $script:rootDir 'harness/reports/assignment_log.md')
+        DispatchPackets = (Join-Path $script:rootDir 'harness/reports/dispatch_packets')
+    }
     return Invoke-AssignmentWorkerWithRetry -Run $script:Run -Owner 'tester' -AssignmentId 'task'
 }
 Case integration 'budget refusal stops the plan with the limit instead of a requeue error (F-20)' {
@@ -298,22 +404,33 @@ Case integration 'provider usage limit stops as a budget stop' {
 }
 
 foreach($name in @('Remove-PreviousFailureSection','Requeue-FailedAssignment')){
-    $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
+    $definition=$dispatchAst.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    },$true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
 Case integration 'requeue replaces the previous failure section with the indented memo' {
     $script:rootDir=Fixture
-    $script:dispatchPackets=Join-Path $rootDir 'harness/reports/dispatch_packets';$script:assignmentLog=Join-Path $rootDir 'harness/reports/assignment_log.md'
+    $script:dispatchPackets=Join-Path $rootDir 'harness/reports/dispatch_packets'
+    $script:assignmentLog=Join-Path $rootDir 'harness/reports/assignment_log.md'
     $requeueRun=[pscustomobject]@{RootDir=$rootDir;DispatchPackets=$dispatchPackets;AssignmentLog=$assignmentLog}
     Ensure-HarnessDirectory $dispatchPackets
     $packet=Join-Path $dispatchPackets 'task.md';Write-Utf8File $packet "# Dispatch Packet`n`n## Task`n`nDo it.`n"
     $dirs=Get-AssignmentDirectories $rootDir 'tester'
-    $c=New-HarnessFailureClassification 'implementation' 'validation_failed' 'failed' $null ([pscustomobject]@{id='aaaa';lines=@()})
+    $c=New-HarnessFailureClassification 'implementation' 'validation_failed' 'failed' $null ([pscustomobject]@{
+        id = 'aaaa'
+        lines = @()
+    })
     $c|Add-Member -NotePropertyName excerpt -NotePropertyValue @('- result: pass') -Force
     $null=Save-HarnessAttemptClassification $rootDir (Worker) $c
     foreach($round in 1..2){
         $inbox=Join-Path $dirs.Inbox 'task.md'
-        $content=if(Test-Path -LiteralPath $inbox){[IO.File]::ReadAllText($inbox).Replace('- status: inbox','- status: done').Replace('- result: pending','- result: fail')}else{"- assignment_id: task`n- status: done`n- result: fail`n- validation_evidence: 0123456789abcdef0123456789abcdef`n"}
+        $content = if (Test-Path -LiteralPath $inbox) {
+            [IO.File]::ReadAllText($inbox).Replace('- status: inbox','- status: done').Replace('- result: pending','- result: fail')
+        } else {
+            "- assignment_id: task`n- status: done`n- result: fail`n- validation_evidence: 0123456789abcdef0123456789abcdef`n"
+        }
         if(Test-Path -LiteralPath $inbox){Remove-Item -LiteralPath $inbox}
         Write-Utf8File (Join-Path $dirs.Done 'task__fail.md') $content
         $script:lifecycleFile=Join-Path $dirs.Done 'task__fail.md'

@@ -34,6 +34,14 @@ if($null -ne $request){
     }catch{$code=1;$state='failed';$output=$_.Exception.Message}
 }
 if($jsonRequested){
-    [pscustomobject]@{schema_version=1;command=$(if($request){$request.Command}else{$null});execution_status=$state;exit_code=$code;child_exit_code=$childCode;data=$data;output=$output}|ConvertTo-Json -Depth 20
+    [pscustomobject]@{
+        schema_version = 1
+        command = $(if($request){$request.Command}else{$null})
+        execution_status = $state
+        exit_code = $code
+        child_exit_code = $childCode
+        data = $data
+        output = $output
+    }|ConvertTo-Json -Depth 20
 }elseif($state -eq 'preview'){$data|ConvertTo-Json -Depth 10}else{Write-Output $output}
 exit $code

@@ -17,7 +17,10 @@ $results = New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    catch {
+        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
 
 $owner = 'agent-tests'
@@ -92,7 +95,9 @@ function Get-FakeCallCount([string]$Fixture) {
 
 function Invoke-RetryDispatch([string]$Fixture, [string[]]$Arguments) {
     $previous = @{}
-    foreach ($name in @('CODEX_HARNESS_ROOT', 'CODEX_GIT_WORKSPACE_ROOT', 'HARNESS_CODEX_PATH')) { $previous[$name] = [Environment]::GetEnvironmentVariable($name) }
+    foreach ($name in @('CODEX_HARNESS_ROOT', 'CODEX_GIT_WORKSPACE_ROOT', 'HARNESS_CODEX_PATH')) {
+        $previous[$name] = [Environment]::GetEnvironmentVariable($name)
+    }
     try {
         $env:CODEX_HARNESS_ROOT = $Fixture
         $env:CODEX_GIT_WORKSPACE_ROOT = $null

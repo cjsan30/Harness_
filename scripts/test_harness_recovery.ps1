@@ -16,7 +16,10 @@ function Assert-Rejected([scriptblock]$Body, [string]$Message) {
 }
 function Test-Case([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add(@{name=$Name; passed=$true}); Write-Output "PASS $Name" }
-    catch { $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message}); Write-Output "FAIL $Name : $($_.Exception.Message)" }
+    catch {
+        $results.Add(@{name=$Name; passed=$false; error=$_.Exception.Message})
+        Write-Output "FAIL $Name : $($_.Exception.Message)"
+    }
 }
 function New-Fixture {
     $fixture = Join-Path $testRoot ('target [safe] ' + [Guid]::NewGuid().ToString('N'))
@@ -98,9 +101,16 @@ try {
             $fixture = New-Fixture
             $dirs = Get-AssignmentDirectories $fixture 'tester'
             Interrupt-Transition $fixture 'target_written'
-            $path = if ($side -eq 'source') { Join-Path $dirs.Inbox 'task.md' } else { Join-Path $dirs.InProgress 'task.md' }
+            $path = if ($side -eq 'source') {
+                Join-Path $dirs.Inbox 'task.md'
+            } else {
+                Join-Path $dirs.InProgress 'task.md'
+            }
             Write-Utf8File $path 'concurrent edit'
-            Assert-Rejected { $lease = Enter-AssignmentQueue $fixture 'tester'; Release-HarnessLock $lease } 'conflict was accepted'
+            Assert-Rejected {
+                $lease = Enter-AssignmentQueue $fixture 'tester'
+                Release-HarnessLock $lease
+            } 'conflict was accepted'
             Assert-True ([IO.File]::ReadAllText($path) -eq 'concurrent edit') 'conflicting content changed'
             Assert-True (Test-Path -LiteralPath (Join-Path $dirs.Inbox 'task.md')) 'source removed on conflict'
         }
@@ -129,7 +139,9 @@ try {
         $start = Join-Path $fixture 'start'
         $children = @()
         try {
-            foreach ($i in 1..2) { $children += Start-Child 'Repair' $fixture (Join-Path $fixture "repair-$i") '' $start }
+            foreach ($i in 1..2) {
+                $children += Start-Child 'Repair' $fixture (Join-Path $fixture "repair-$i") '' $start
+            }
             Write-Utf8File $start 'go'
             foreach ($child in $children) { Assert-True ($child.WaitForExit(20000)) 'repair process timed out' }
             $lease = Enter-AssignmentQueue $fixture 'tester'; Release-HarnessLock $lease
@@ -215,7 +227,10 @@ try {
                 if ($unresolvedKind -eq 'queue') { $script:HarnessTransitionCheckpoint = { param($stage) if ($stage -eq 'target_written') { throw 'fixture interruption' } } }
                 try { Move-FileWithUpdatedContent $progress (Join-Path $dirs.Done 'task__pass.md') ($source.Replace('status: in_progress', 'status: done').Replace('result: pending', 'result: pass')) $lease }
                 catch { if ($unresolvedKind -ne 'queue') { throw } }
-            } finally { Remove-Variable HarnessTransitionCheckpoint -Scope Script -ErrorAction SilentlyContinue; Release-HarnessLock $lease }
+            } finally {
+                Remove-Variable HarnessTransitionCheckpoint -Scope Script -ErrorAction SilentlyContinue
+                Release-HarnessLock $lease
+            }
             if ($unresolvedKind -eq 'worker') {
                 $invoke = Acquire-HarnessLock (Get-HarnessLockRoot $fixture) 'invoke_task'
                 try { New-AssignmentWorkerIntent $fixture 'tester' 'task' $invoke 'unused' @() '' '' $fixture | Out-Null }
@@ -252,19 +267,31 @@ if (-not $r.Success) { throw $r.Output }
 $global:LASTEXITCODE = 0
 'fake completed'
 '@
-        $previousRoot = $env:CODEX_HARNESS_ROOT; $previousWorkspace = $env:CODEX_GIT_WORKSPACE_ROOT; $previousCodex = $env:HARNESS_CODEX_PATH
+        $previousRoot = $env:CODEX_HARNESS_ROOT
+        $previousWorkspace = $env:CODEX_GIT_WORKSPACE_ROOT
+        $previousCodex = $env:HARNESS_CODEX_PATH
         try {
-            $env:CODEX_HARNESS_ROOT = $fixture; $env:CODEX_GIT_WORKSPACE_ROOT = $null; $env:HARNESS_CODEX_PATH = $fakeCodex
+            $env:CODEX_HARNESS_ROOT = $fixture
+            $env:CODEX_GIT_WORKSPACE_ROOT = $null
+            $env:HARNESS_CODEX_PATH = $fakeCodex
             $r = Invoke-HarnessPowerShellFile (Join-Path $PSScriptRoot 'invoke_assignment_codex.ps1') @('-Agent', 'tester', '-AssignmentId', 'task') -AllowFailure
             Assert-True $r.Success $r.Output
             $record = Get-AssignmentWorkerRecord $fixture 'task'
             Assert-True ($record.status -ceq 'settled') 'entrypoint left a successful worker unresolved'
             Assert-True ($record.execution_root -ne $fixture) 'worker did not use an isolated worktree'
             Assert-True ([IO.File]::ReadAllText($record.log_file).Contains('fake completed')) 'worker output missing'
-        } finally { $env:CODEX_HARNESS_ROOT = $previousRoot; $env:CODEX_GIT_WORKSPACE_ROOT = $previousWorkspace; $env:HARNESS_CODEX_PATH = $previousCodex }
+        } finally {
+            $env:CODEX_HARNESS_ROOT = $previousRoot
+            $env:CODEX_GIT_WORKSPACE_ROOT = $previousWorkspace
+            $env:HARNESS_CODEX_PATH = $previousCodex
+        }
     }
     foreach ($killHost in @($false, $true)) {
-        $name = if ($killHost) { 'dead supervisor with live child stays quarantined despite reused PID metadata' } else { 'orphan worker remains exclusive and confirmed exit reconciles without rerun' }
+        $name = if ($killHost) {
+            'dead supervisor with live child stays quarantined despite reused PID metadata'
+        } else {
+            'orphan worker remains exclusive and confirmed exit reconciles without rerun'
+        }
         Test-Case $name {
             $fixture = New-Fixture
             Set-Progress $fixture

@@ -158,11 +158,31 @@ if ($vagueHits.Count -gt 0 -and (Test-IntakePlaceholder -Value $assumptionsText)
 }
 
 $externalPatterns = @(
-    @{ Name = "auth"; Pattern = "\b(auth|login|oauth|jwt|session)\b"; Question = "For auth/login, specify provider, session model, roles, and whether mock/local auth is acceptable." },
-    @{ Name = "payments"; Pattern = "\b(payment|billing|stripe|checkout)\b"; Question = "For payments/billing, specify provider, sandbox mode, required env vars, and whether payment can be mocked." },
-    @{ Name = "email"; Pattern = "\b(email|smtp|sendgrid|mailgun)\b"; Question = "For email, specify provider, sending mode, required env vars, and local fallback behavior." },
-    @{ Name = "database"; Pattern = "\b(database|postgres|mysql|supabase|firebase|redis|mongodb)\b"; Question = "For external data stores, specify local vs remote setup, migration command, and required connection env vars." },
-    @{ Name = "external-api"; Pattern = "\b(openai|llm|api key|external api|webhook)\b"; Question = "For external APIs, specify provider, required env vars, rate/error behavior, and mock strategy." }
+    @{
+        Name = "auth"
+        Pattern = "\b(auth|login|oauth|jwt|session)\b"
+        Question = "For auth/login, specify provider, session model, roles, and whether mock/local auth is acceptable."
+    },
+    @{
+        Name = "payments"
+        Pattern = "\b(payment|billing|stripe|checkout)\b"
+        Question = "For payments/billing, specify provider, sandbox mode, required env vars, and whether payment can be mocked."
+    },
+    @{
+        Name = "email"
+        Pattern = "\b(email|smtp|sendgrid|mailgun)\b"
+        Question = "For email, specify provider, sending mode, required env vars, and local fallback behavior."
+    },
+    @{
+        Name = "database"
+        Pattern = "\b(database|postgres|mysql|supabase|firebase|redis|mongodb)\b"
+        Question = "For external data stores, specify local vs remote setup, migration command, and required connection env vars."
+    },
+    @{
+        Name = "external-api"
+        Pattern = "\b(openai|llm|api key|external api|webhook)\b"
+        Question = "For external APIs, specify provider, required env vars, rate/error behavior, and mock strategy."
+    }
 )
 foreach ($entry in $externalPatterns) {
     if ($fullProjectText.ToLowerInvariant() -match $entry.Pattern) {

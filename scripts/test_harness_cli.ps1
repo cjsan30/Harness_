@@ -12,7 +12,10 @@ $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
 function Test-Case([string]$Kind,[string]$Name,[scriptblock]$Body){
     try{& $Body;$results.Add(@{kind=$Kind;name=$Name;passed=$true});Write-Output "PASS [$Kind] $Name"}
-    catch{$results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"}
+    catch{
+        $results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"
+    }
 }
 function Call-Cli([object[]]$Tokens){
     # Same safe transport as the CLI uses for a child; tokens remain separate data.
@@ -42,7 +45,9 @@ foreach($layout in @('standalone','nested')){
     $root=Join-Path $testRoot ($layout+' '+$unicode+' [safe]')
     $engine=if($layout -eq 'nested'){Join-Path $root 'harness'}else{$root}
     Ensure-HarnessDirectory $engine
-    foreach($dir in @('scripts','configs','docs','project','githooks')){Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse}
+    foreach($dir in @('scripts','configs','docs','project','githooks')){
+        Copy-Item -LiteralPath (Join-Path $source $dir) -Destination (Join-Path $engine $dir) -Recurse
+    }
     Copy-Item -LiteralPath (Join-Path $source 'AGENT.md') -Destination (Join-Path $engine 'AGENT.md')
     Write-Utf8File (Join-Path $root 'plan.md') '- plan_id: cli-fixture'
     Test-Case integration "$layout preview does not initialize profile or install hooks" {
@@ -84,14 +89,28 @@ foreach($layout in @('standalone','nested')){
         Assert-True (-not $p.Parameters.ContainsKey('RequireSeedPlan') -and -not $p.Parameters.ContainsKey('SkipSeedPlan')) 'review without a seed plan still required one'
         $p=Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','docs/new_intake.md','-CreateTemplate')) $PSScriptRoot
         Assert-True ((Split-Path -Leaf $p.Script) -eq 'start_from_intake.ps1' -and $p.Parameters.CreateTemplate) 'template creation needs an existing intake'
-        $blocked=$false;try{Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','docs/missing.md')) $PSScriptRoot|Out-Null}catch{$blocked=$true}
+        $blocked=$false
+        try {
+            Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','docs/missing.md')) $PSScriptRoot|Out-Null
+        } catch {
+            $blocked=$true
+        }
         Assert-True $blocked 'missing intake file accepted'
-        $blocked=$false;try{Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','../outside.md','-CreateTemplate')) $PSScriptRoot|Out-Null}catch{$blocked=$true}
+        $blocked=$false
+        try {
+            Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','../outside.md','-CreateTemplate')) $PSScriptRoot|Out-Null
+        } catch {
+            $blocked=$true
+        }
         Assert-True $blocked 'intake path escape accepted'
     }
     Test-Case security "$layout input path cannot escape target" {
         $blocked=$false
-        try{Get-HarnessCliPlan (Get-HarnessCliRequest @('run','-Root',$root,'-PlanFile','../outside.md')) $PSScriptRoot|Out-Null}catch{$blocked=$true}
+        try {
+            Get-HarnessCliPlan (Get-HarnessCliRequest @('run','-Root',$root,'-PlanFile','../outside.md')) $PSScriptRoot|Out-Null
+        } catch {
+            $blocked=$true
+        }
         Assert-True $blocked 'path escape accepted'
     }
 }

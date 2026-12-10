@@ -8,7 +8,9 @@ $scripts = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File)
 foreach ($file in $scripts) {
     $tokens = $null; $errors = $null
     [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
-    foreach ($parseIssue in $errors) { $failures.Add("$($file.Name):$($parseIssue.Extent.StartLineNumber) $($parseIssue.Message)") }
+    foreach ($parseIssue in $errors) {
+        $failures.Add("$($file.Name):$($parseIssue.Extent.StartLineNumber) $($parseIssue.Message)")
+    }
 }
 foreach ($directory in @('configs', 'project', '.harness')) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $directory) -PathType Container)) { continue }

@@ -8,8 +8,21 @@ if(-not $OutputDirectory){$OutputDirectory=Join-Path $source '.test-output'}
 $testRoot=Join-Path $OutputDirectory ([Guid]::NewGuid().ToString('N'));Ensure-HarnessDirectory $testRoot
 $results=New-Object 'System.Collections.Generic.List[object]'
 function Assert-True($Value,[string]$Message){if(-not $Value){throw $Message}}
-function Reject([scriptblock]$Body){$blocked=$false;try{& $Body|Out-Null}catch{$blocked=$true};Assert-True $blocked 'expected rejection'}
-function Case([string]$Kind,[string]$Name,[scriptblock]$Body){try{& $Body;$results.Add(@{kind=$Kind;name=$Name;passed=$true});Write-Output "PASS [$Kind] $Name"}catch{$results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message});Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"}}
+function Reject([scriptblock]$Body) {
+    $blocked=$false
+    try{& $Body|Out-Null}catch{$blocked=$true}
+    Assert-True $blocked 'expected rejection'
+}
+function Case([string]$Kind,[string]$Name,[scriptblock]$Body) {
+    try {
+        & $Body
+        $results.Add(@{kind=$Kind;name=$Name;passed=$true})
+        Write-Output "PASS [$Kind] $Name"
+    } catch {
+        $results.Add(@{kind=$Kind;name=$Name;passed=$false;error=$_.Exception.Message})
+        Write-Output "FAIL [$Kind] $Name : $($_.Exception.Message)"
+    }
+}
 # Fake tools are small scripts in a path with spaces and brackets; a marker file stands for "the service is up".
 function Fixture($Environment=$null){
     $root=Join-Path $testRoot ('env [safe] '+[Guid]::NewGuid().ToString('N'))
@@ -20,7 +33,11 @@ function Fixture($Environment=$null){
     Copy-Item -LiteralPath (Join-Path $source 'configs/known_errors.json') -Destination (Join-Path $root 'harness/configs/known_errors.json')
     return $root
 }
-function Tool([string]$Name,[string]$Body){$path=Join-Path $testRoot ("tools [x]/"+[Guid]::NewGuid().ToString('N')+"-$Name.ps1");Write-Utf8File $path $Body;return $path}
+function Tool([string]$Name,[string]$Body) {
+    $path=Join-Path $testRoot ("tools [x]/"+[Guid]::NewGuid().ToString('N')+"-$Name.ps1")
+    Write-Utf8File $path $Body
+    return $path
+}
 $marker=Join-Path $testRoot 'service up.marker'
 $check=Tool 'check' ("if(Test-Path -LiteralPath '"+$marker.Replace("'","''")+"'){exit 0};Write-Output 'service is down';exit 1")
 $start=Tool 'start' ("Start-Sleep -Seconds 2;Set-Content -LiteralPath '"+$marker.Replace("'","''")+"' -Value up")
@@ -50,7 +67,9 @@ Case security 'environment configuration is validated strictly' {
 }
 Case integration 'a declared start repair runs once and waits for its check' {
     if(Test-Path -LiteralPath $marker){Remove-Item -LiteralPath $marker}
-    $root=Fixture (Env @{'service-start'=@{description='start the fake service';start=@($start);check=@($check);wait_seconds=30}})
+    $root=Fixture (Env @{
+        'service-start' = @{description='start the fake service';start=@($start);check=@($check);wait_seconds=30}
+    })
     $r=Invoke-HarnessEnvironmentRepair $root 'service-start'
     Assert-True ($r.Success -and (Test-Path -LiteralPath $marker)) "repair failed: $($r.Message)"
     $again=Invoke-HarnessEnvironmentRepair $root 'service-start'
@@ -60,7 +79,12 @@ Case integration 'failed, missing, hanging or undeclared repairs report failure'
     if(Test-Path -LiteralPath $marker){Remove-Item -LiteralPath $marker}
     $root=Fixture (Env @{
         'install-fails'=@{description='install';run=@($fails);check=@($check);wait_seconds=10}
-        'not-installed'=@{description='start';start=@((Join-Path $testRoot 'missing tool.exe'));check=@($check);wait_seconds=5}
+        'not-installed'=@{
+            description = 'start'
+            start = @((Join-Path $testRoot 'missing tool.exe'))
+            check = @($check)
+            wait_seconds = 5
+        }
         'never-up'=@{description='wait';run=@($hangs);check=@($check);wait_seconds=2}})
     $failed=Invoke-HarnessEnvironmentRepair $root 'install-fails'
     Assert-True (-not $failed.Success -and $failed.Message.Contains('install failed')) "wrong: $($failed.Message)"
@@ -97,7 +121,12 @@ Case integration 'a tool that is not installed is reported with its hint and nev
     $ok=Tool 'ok' 'exit 0'
     $absent=Join-Path $testRoot 'not installed [x]/docker.exe'
     $root=Fixture (Env @{'service-start'=@{description='start';start=@($start);check=@($check);wait_seconds=30}} @(
-        @{id='docker';check=@($absent,'info');repair='service-start';install_hint=@{text='Install Docker Desktop:';url='https://docs.docker.com/desktop/'}},
+        @{
+            id = 'docker'
+            check = @($absent,'info')
+            repair = 'service-start'
+            install_hint = @{text='Install Docker Desktop:';url='https://docs.docker.com/desktop/'}
+        },
         @{id='declared-missing';installed=@($fails);check=@($ok)},
         @{id='installed-but-down';installed=@($ok);check=@($check);repair='service-start'}))
     $report=Get-HarnessEnvironmentReadiness $root -Repair
@@ -107,7 +136,9 @@ Case integration 'a tool that is not installed is reported with its hint and nev
     Assert-True ($byId['declared-missing'].message.Contains('no install hint declared')) 'missing hint not reported'
     Assert-True ($byId['installed-but-down'].state -eq 'repaired') 'an installed tool was not repaired'
     # Only the installed tool's repair ran; the missing docker never triggered a start.
-    $missingOnly=Fixture (Env @{'service-start'=@{description='start';start=@($start);check=@($check);wait_seconds=30}} @(@{id='docker';check=@($absent,'info');repair='service-start'}))
+    $missingOnly=Fixture (Env @{
+        'service-start' = @{description='start';start=@($start);check=@($check);wait_seconds=30}
+    } @(@{id='docker';check=@($absent,'info');repair='service-start'}))
     if(Test-Path -LiteralPath $marker){Remove-Item -LiteralPath $marker}
     $null=Get-HarnessEnvironmentReadiness $missingOnly -Repair
     Assert-True (-not (Test-Path -LiteralPath $marker)) 'a repair ran for a tool that is not installed'
@@ -140,42 +171,91 @@ Case integration 'a started service does not hold the caller output open' {
         Assert-True ($timer.Elapsed.TotalSeconds -lt 25) "caller waited $([int]$timer.Elapsed.TotalSeconds)s for the started service"
         Assert-True (-not $result.Output.Contains('daemon output')) 'service output reached the caller'
         $deadline=[DateTime]::UtcNow.AddSeconds(15)
-        while(-not (Test-Path -LiteralPath $pidFile) -and [DateTime]::UtcNow -lt $deadline){Start-Sleep -Milliseconds 200}
+        while(-not (Test-Path -LiteralPath $pidFile) -and [DateTime]::UtcNow -lt $deadline){
+            Start-Sleep -Milliseconds 200
+        }
         Assert-True (Test-Path -LiteralPath $pidFile) 'the detached service did not start'
     }finally{
-        if(Test-Path -LiteralPath $pidFile){$daemonPid=[int](Get-Content -LiteralPath $pidFile -Raw).Trim();Stop-Process -Id $daemonPid -Force -ErrorAction SilentlyContinue}
+        if(Test-Path -LiteralPath $pidFile){
+            $daemonPid=[int](Get-Content -LiteralPath $pidFile -Raw).Trim()
+            Stop-Process -Id $daemonPid -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 Case unit 'environment failures with a declared repair are repaired, others stop' {
-    $withRepair=New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker down' ([pscustomobject]@{id='docker-unavailable';repair='docker-start'})
+    $withRepair=New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker down' ([pscustomobject]@{
+        id = 'docker-unavailable'
+        repair = 'docker-start'
+    })
     $decision=Get-HarnessFailureDecision $withRepair ([pscustomobject]@{attempts=@()})
     Assert-True ($decision.action -eq 'repair' -and $decision.repair -eq 'docker-start') 'repair not chosen'
-    $without=New-HarnessFailureClassification 'environment' 'command-not-found' 'missing tool' ([pscustomobject]@{id='command-not-found';repair=$null})
-    Assert-True ((Get-HarnessFailureDecision $without ([pscustomobject]@{attempts=@()})).action -eq 'stop_needs_operator') 'unrepairable environment failure was retried'
+    $without=New-HarnessFailureClassification 'environment' 'command-not-found' 'missing tool' ([pscustomobject]@{
+        id = 'command-not-found'
+        repair = $null
+    })
+    Assert-True ((Get-HarnessFailureDecision $without ([pscustomobject]@{
+        attempts = @()
+    })).action -eq 'stop_needs_operator') 'unrepairable environment failure was retried'
 }
 
 # Dispatcher: a repaired environment retries without using a worker attempt; a failed repair stops.
 $dispatchAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'seed_retry.ps1'),[ref]$null,[ref]$null)
 foreach($name in @('Get-LatestAttemptFailure','New-WorkerOutcome','Invoke-AssignmentWorkerWithRetry')){
-    $definition=$dispatchAst.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
+    $definition=$dispatchAst.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    },$true)
     . ([scriptblock]::Create($definition.Extent.Text))
 }
 # Seed functions read run settings from the context that New-SeedRunContext builds in production.
-function Get-AssignmentLifecycleRecord($Run,$Owner,$AssignmentId){return [pscustomobject]@{State='done';Result=$script:lastResult}}
+function Get-AssignmentLifecycleRecord($Run,$Owner,$AssignmentId) {
+    return [pscustomobject]@{State='done';Result=$script:lastResult}
+}
 function Requeue-FailedAssignment($Run,$Owner,$AssignmentId,$NextAttempt,$FailureContext){$script:requeues++}
-function Invoke-HarnessEnvironmentRepair($RootDir,$RepairId){$script:repairCalls++;return [pscustomobject]@{Success=$script:repairWorks;Message="fake $RepairId"}}
+function Invoke-HarnessEnvironmentRepair($RootDir,$RepairId) {
+    $script:repairCalls++
+    return [pscustomobject]@{Success=$script:repairWorks;Message="fake $RepairId"}
+}
 function Invoke-AssignmentWorker($Run,$Owner,$CurrentAssignmentId){
     $step=$script:scenario[$script:launches];$script:launches++
     if($step -eq 'pass'){$script:lastResult='pass';return [pscustomobject]@{Success=$true;ExitCode=0;Output='ok'}}
-    $worker=[pscustomobject]@{version=1;invocation_id=[Guid]::NewGuid().ToString('N');assignment_id=$CurrentAssignmentId;owner='tester';root=[IO.Path]::GetFullPath($rootDir);status='settled'}
+    $worker = [pscustomobject]@{
+        version = 1
+        invocation_id = [Guid]::NewGuid().ToString('N')
+        assignment_id = $CurrentAssignmentId
+        owner = 'tester'
+        root = [IO.Path]::GetFullPath($rootDir)
+        status = 'settled'
+    }
     Write-Utf8File (Get-AssignmentWorkerPaths $rootDir $CurrentAssignmentId).Record ($worker|ConvertTo-Json)
-    $null=Save-HarnessAttemptClassification $rootDir $worker (New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker down' ([pscustomobject]@{id='docker-unavailable';repair='docker-start'}))
+    $null=Save-HarnessAttemptClassification $rootDir $worker (New-HarnessFailureClassification 'environment' 'docker-unavailable' 'docker down' ([pscustomobject]@{
+        id = 'docker-unavailable'
+        repair = 'docker-start'
+    }))
     $script:lastResult='fail'
     return [pscustomobject]@{Success=$false;ExitCode=1;Output='worker failed'}
 }
 function Run-Scenario([string[]]$Steps,[bool]$RepairWorks,[int]$MaxAttempts=1){
-    $script:rootDir=Fixture;$script:scenario=$Steps;$script:launches=0;$script:requeues=0;$script:repairCalls=0;$script:repairWorks=$RepairWorks
-    $script:Run=[pscustomobject]@{RootDir=$script:rootDir;DryRun=$false;PreflightOnly=$false;Ephemeral=$false;Model='';ProviderRetryDelaySeconds=0;ProviderRetryLimit=2;EnvironmentRepairLimit=2;MaxWorkerAttempts=$MaxAttempts;AgentRunsDir=(Join-Path $script:rootDir 'harness/reports/agent_runs');AssignmentLog=(Join-Path $script:rootDir 'harness/reports/assignment_log.md');DispatchPackets=(Join-Path $script:rootDir 'harness/reports/dispatch_packets')}
+    $script:rootDir=Fixture
+    $script:scenario=$Steps
+    $script:launches=0
+    $script:requeues=0
+    $script:repairCalls=0
+    $script:repairWorks=$RepairWorks
+    $script:Run = [pscustomobject]@{
+        RootDir = $script:rootDir
+        DryRun = $false
+        PreflightOnly = $false
+        Ephemeral = $false
+        Model = ''
+        ProviderRetryDelaySeconds = 0
+        ProviderRetryLimit = 2
+        EnvironmentRepairLimit = 2
+        MaxWorkerAttempts = $MaxAttempts
+        AgentRunsDir = (Join-Path $script:rootDir 'harness/reports/agent_runs')
+        AssignmentLog = (Join-Path $script:rootDir 'harness/reports/assignment_log.md')
+        DispatchPackets = (Join-Path $script:rootDir 'harness/reports/dispatch_packets')
+    }
     return Invoke-AssignmentWorkerWithRetry -Run $script:Run -Owner 'tester' -AssignmentId 'task'
 }
 Case integration 'a repaired environment retries without using a worker attempt' {

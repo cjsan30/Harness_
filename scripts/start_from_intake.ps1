@@ -304,8 +304,16 @@ if (-not $SkipSeedPlan) {
         $assignmentSections = New-Object System.Collections.Generic.List[string]
         foreach ($seed in $validSeedBlocks) {
             $workAreaLine = if (Test-IntakePlaceholder -Value $seed.WorkArea) { "" } else { $seed.WorkArea.Trim() }
-            $validationLine = if (Test-IntakePlaceholder -Value $seed.Validation) { "" } else { $seed.Validation.Trim() }
-            $acceptanceText = if (Test-IntakePlaceholder -Value $seed.Acceptance) { "- acceptance not specified" } else { $seed.Acceptance }
+            $validationLine = if (Test-IntakePlaceholder -Value $seed.Validation) {
+                ""
+            } else {
+                $seed.Validation.Trim()
+            }
+            $acceptanceText = if (Test-IntakePlaceholder -Value $seed.Acceptance) {
+                "- acceptance not specified"
+            } else {
+                $seed.Acceptance
+            }
             $notesText = if (Test-IntakePlaceholder -Value $seed.Notes) { "none" } else { $seed.Notes }
             $assignmentSections.Add(@"
 ## Assignment

@@ -39,8 +39,16 @@ if (-not (Test-Path -LiteralPath $path)) {
 }
 
 $status = $(if ($issues.Count -eq 0) { "pass" } else { "fail" })
-$issueLines = if ($issues.Count -eq 0) { "- none" } else { ($issues.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine }
-$warningLines = if ($warnings.Count -eq 0) { "- none" } else { ($warnings.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine }
+$issueLines = if ($issues.Count -eq 0) {
+    "- none"
+} else {
+    ($issues.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine
+}
+$warningLines = if ($warnings.Count -eq 0) {
+    "- none"
+} else {
+    ($warnings.ToArray() | ForEach-Object { "- " + $_ }) -join [Environment]::NewLine
+}
 $report = @"
 # CI Matrix Audit
 

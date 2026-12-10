@@ -36,7 +36,9 @@ try {
     if ($null -ne $record.PSObject.Properties['timeout_seconds']) { $timeoutSeconds = $record.timeout_seconds }
     $timeoutMarker = $paths.Record + '.timeout'
     $doneMarker = $paths.Record + '.done'
-    foreach ($marker in @($timeoutMarker, $doneMarker)) { if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force } }
+    foreach ($marker in @($timeoutMarker, $doneMarker)) {
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+    }
     $watchdog = $null
     if ($null -ne $timeoutSeconds) {
         $watchdogArguments = @('-NoProfile')
@@ -71,10 +73,18 @@ try {
         $global:LASTEXITCODE = 0
         # The last output time tells a hung command apart from a worker still busy at timeout.
         $lastOutputAt = [DateTime]::UtcNow
-        $prompt | & $executable @workerArguments 2>&1 | ForEach-Object { $lastOutputAt = [DateTime]::UtcNow; Append-Utf8File $logFile (Protect-HarnessSecretText $_.ToString()) -ErrorAction Stop }
+        $prompt | & $executable @workerArguments 2>&1 | ForEach-Object {
+            $lastOutputAt = [DateTime]::UtcNow
+            Append-Utf8File $logFile (Protect-HarnessSecretText $_.ToString()) -ErrorAction Stop
+        }
         $code = $LASTEXITCODE
         $idleSecondsAtExit = ([DateTime]::UtcNow - $lastOutputAt).TotalSeconds
-    } finally { $ErrorActionPreference = 'Stop'; $OutputEncoding=$previousOutputEncoding; [Console]::OutputEncoding=$previousConsoleEncoding; Pop-Location }
+    } finally {
+        $ErrorActionPreference = 'Stop'
+        $OutputEncoding=$previousOutputEncoding
+        [Console]::OutputEncoding=$previousConsoleEncoding
+        Pop-Location
+    }
     $duration.Stop()
     if ($null -ne $watchdog) {
         [IO.File]::WriteAllText($doneMarker, [DateTime]::UtcNow.ToString('o'))

@@ -172,7 +172,11 @@ function New-AssignmentWorkerIntent {
         owner=$Owner; root=[IO.Path]::GetFullPath($RootDir); status='starting'
         parent_pid=$PID; parent_started_at=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
         host=[Environment]::MachineName; created_at=[DateTime]::UtcNow.ToString('o')
-        executable=$Executable; arguments=@($Arguments); prompt_file=$PromptFile; log_file=$LogFile; execution_root=$ExecutionRoot
+        executable=$Executable
+        arguments=@($Arguments)
+        prompt_file=$PromptFile
+        log_file=$LogFile
+        execution_root=$ExecutionRoot
         worker_pid=$null; worker_started_at=$null; exit_code=$null
         provider_contract=$ProviderContract; provider_result=$null
         # Bound into the durable intent so the worker host does not re-read a changed profile.
@@ -223,7 +227,11 @@ function Repair-AssignmentWorkerExit {
             if($done.Count -eq 1 -and $done[0].BaseName -ceq ($AssignmentId+'__pass')){
                 $passText = [IO.File]::ReadAllText($done[0].FullName)
                 $bindingError = $null
-                try { Assert-AssignmentCompletionEvidence $RootDir $Owner $AssignmentId $passText | Out-Null } catch { $bindingError = $_.Exception.Message }
+                try {
+                    Assert-AssignmentCompletionEvidence $RootDir $Owner $AssignmentId $passText | Out-Null
+                } catch {
+                    $bindingError = $_.Exception.Message
+                }
                 if ($null -ne $bindingError) {
                     if (-not $MarkFailed) { throw $bindingError }
                     $note = Protect-HarnessSecretText ($Reason.Trim())

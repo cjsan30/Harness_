@@ -483,7 +483,11 @@ function Get-InitNextStepLines {
         return @()
     }
 
-    $enginePrefix = if ((Get-HarnessEngineRoot $RootDir) -eq [IO.Path]::GetFullPath($RootDir)) { "" } else { "harness/" }
+    $enginePrefix = if ((Get-HarnessEngineRoot $RootDir) -eq [IO.Path]::GetFullPath($RootDir)) {
+        ""
+    } else {
+        "harness/"
+    }
     return @(
         "next step: no Git commit exists yet; create the first commit before live work",
         "- check: pwsh -NoProfile -File ${enginePrefix}scripts/bootstrap_initial_commit.ps1 -DryRun",
