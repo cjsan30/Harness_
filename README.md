@@ -88,8 +88,6 @@ sh scripts/run_operational_smoke.sh
 sh scripts/run_git_hook_smoke.sh
 sh scripts/run_pr_control_smoke.sh
 sh scripts/run_github_policy_smoke.sh
-sh scripts/run_platform_engineering_smoke.sh
-sh scripts/run_security_quality_smoke.sh
 ```
 
 각 테스트의 조건과 범위는 [스크립트 설명](scripts/README.md)을 참고하세요.

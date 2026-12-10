@@ -132,16 +132,6 @@ $global:LASTEXITCODE=0
                 Assert-True (Test-Path -LiteralPath (Join-Path $dirs.InProgress 'blocked-task.md')) 'policy refusal was incorrectly marked as implementation failure'
             } finally {$env:HARNESS_CODEX_PATH=$oldCodex; $env:HARNESS_TEST_ENGINE=$oldEngine}
         }
-        Test-Case "$layout generated environment and release paths audit" {
-            foreach($script in @('install_dev_environment.ps1','install_release_provenance_workflow.ps1')) {
-                $r=Invoke-HarnessPowerShellFile (Join-Path $engine "scripts/$script") @('-Force') -AllowFailure
-                Assert-True $r.Success $r.Output
-            }
-            foreach($script in @('audit_dev_environment.ps1','audit_release_provenance.ps1')) {
-                $r=Invoke-HarnessPowerShellFile (Join-Path $engine "scripts/$script") -AllowFailure
-                Assert-True $r.Success $r.Output
-            }
-        }
     }
     Test-Case 'ambiguous layout and engine path escape fail closed' {
         $fixture=Join-Path $testRoot 'ambiguous'

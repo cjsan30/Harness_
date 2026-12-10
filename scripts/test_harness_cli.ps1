@@ -26,7 +26,7 @@ Test-Case unit 'help needs no profile or target' {
     $r=Call-Cli @('help','-Json');$j=$r.Output|ConvertFrom-Json
     Assert-True ($r.Success -and $j.schema_version -eq 1 -and $j.output.Contains('-Preview')) $r.Output
 }
-foreach($tokens in @(@('unknown'),@('status','-Force'),@('run'),@('resume','-PlanFile','plan.md','-Model','x'),@('run','-PlanFile','p','-MaxWorkerAttempts','0'),@('run','-PlanFile','p','-DryRun','-PreflightOnly'),@('status','-Json','-Json'),@('init','-ProjectName'),@('attempts'),@('attempts','-AssignmentId','t','-Grant','1'),@('attempts','-AssignmentId','t','-Grant','0','-Reason','r'),@('attempts','-AssignmentId','t','-Reason','r'),@('env','-Grant','1'),@('notify','-Telegram','yes'),@('notify','-QuietStart','25:00'),@('notify','-ReminderMinutes','soon'))){
+foreach($tokens in @(@('unknown'),@('status','-Force'),@('run'),@('resume','-PlanFile','plan.md','-Model','x'),@('run','-PlanFile','p','-MaxWorkerAttempts','0'),@('run','-PlanFile','p','-DryRun','-PreflightOnly'),@('status','-Json','-Json'),@('init','-ProjectName'),@('attempts'),@('attempts','-AssignmentId','t','-Grant','1'),@('attempts','-AssignmentId','t','-Grant','0','-Reason','r'),@('attempts','-AssignmentId','t','-Reason','r'),@('env','-Grant','1'),@('notify','-Telegram','yes'),@('notify','-QuietStart','25:00'),@('notify','-ReminderMinutes','soon'),@('init','-IntakeFile','docs/x.md','-Language','go'),@('init','-ReviewOnly'),@('init','-IntakeFile','docs/x.md','-ReviewOnly','-Force'),@('init','-SkipSeedPlan'))){
     Test-Case unit ('invalid options: '+($tokens -join ' ')) {
         $blocked=$false;try{Get-HarnessCliRequest $tokens|Out-Null}catch{$blocked=$true}
         Assert-True $blocked 'invalid arguments accepted'
@@ -73,6 +73,21 @@ foreach($layout in @('standalone','nested')){
         }
         $p=Get-HarnessCliPlan (Get-HarnessCliRequest @('resume','-Execute','-Root',$root,'-PlanFile','plan.md','-MaxWorkerAttempts','2')) $PSScriptRoot
         Assert-True ($p.Parameters.Resume -and $p.Parameters.MaxWorkerAttempts -eq 2 -and (Split-Path -Leaf $p.Script) -eq 'run_seed_handoff.ps1') 'live resume mapping wrong'
+    }
+    Test-Case unit "$layout init -IntakeFile chooses the intake backends" {
+        Write-Utf8File (Join-Path $root 'docs/project_intake.md') '# intake'
+        $p=Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile',(Join-Path $root 'docs/project_intake.md'),'-Force','-RunSeedDryRun')) $PSScriptRoot
+        Assert-True ((Split-Path -Leaf $p.Script) -eq 'start_from_intake.ps1' -and $p.Parameters.IntakeFile -eq 'docs/project_intake.md' -and $p.Parameters.Force -and $p.Parameters.RunSeedDryRun) ($p|ConvertTo-Json -Compress)
+        $p=Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','docs/project_intake.md','-ReviewOnly')) $PSScriptRoot
+        Assert-True ((Split-Path -Leaf $p.Script) -eq 'review_project_intake.ps1' -and $p.Parameters.RequireSeedPlan -and -not $p.Parameters.ContainsKey('ReviewOnly')) ($p|ConvertTo-Json -Compress)
+        $p=Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','docs/project_intake.md','-ReviewOnly','-SkipSeedPlan')) $PSScriptRoot
+        Assert-True (-not $p.Parameters.ContainsKey('RequireSeedPlan') -and -not $p.Parameters.ContainsKey('SkipSeedPlan')) 'review without a seed plan still required one'
+        $p=Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','docs/new_intake.md','-CreateTemplate')) $PSScriptRoot
+        Assert-True ((Split-Path -Leaf $p.Script) -eq 'start_from_intake.ps1' -and $p.Parameters.CreateTemplate) 'template creation needs an existing intake'
+        $blocked=$false;try{Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','docs/missing.md')) $PSScriptRoot|Out-Null}catch{$blocked=$true}
+        Assert-True $blocked 'missing intake file accepted'
+        $blocked=$false;try{Get-HarnessCliPlan (Get-HarnessCliRequest @('init','-Root',$root,'-IntakeFile','../outside.md','-CreateTemplate')) $PSScriptRoot|Out-Null}catch{$blocked=$true}
+        Assert-True $blocked 'intake path escape accepted'
     }
     Test-Case security "$layout input path cannot escape target" {
         $blocked=$false
