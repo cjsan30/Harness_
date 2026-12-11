@@ -22,7 +22,7 @@ pwsh -NoProfile -File scripts/install_git_hooks.ps1             # hook 설치 (c
 
 - 테스트 결과는 `.test-output/<run-id>/results.json`에 남습니다 (Git 제외).
 - 개별 테스트 파일은 `scripts/test_*.ps1`입니다. 커밋 전에는 변경 영역의 테스트와 `-SyntaxOnly`를 돌립니다.
-- PS7·PS5.1 전체 회귀는 dev 승격 전 integration gate(`run_git_gate.ps1 -Stage integration`, 두 런타임을 차례로 실행, 약 50분)로 확인하고, 현황판 HTTP 회귀는 따로 돌립니다. 같은 회귀를 커밋 전에 중복해서 돌리지 않으며, gate는 다른 회귀와 동시에 돌리지 않습니다.
+- PS7·PS5.1 전체 회귀는 dev 승격 전 integration gate(`run_git_gate.ps1 -Stage integration`, 두 런타임을 차례로 실행하고 런타임마다 스위트 4개씩 동시 실행, 약 25분)로 확인하고, 현황판 HTTP 회귀는 따로 돌립니다. 같은 회귀를 커밋 전에 중복해서 돌리지 않으며, gate는 다른 회귀와 동시에 돌리지 않습니다.
 
 ## 저장소 특성 (오해하기 쉬운 것)
 
